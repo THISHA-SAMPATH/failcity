@@ -118,6 +118,7 @@ func (m *Match) View(role Role) RoleView {
 		Outcome:   m.s.Outcome,
 		Refused:   slices.Clone(m.s.Refused[role]),
 	}
+	v.Districts = make([]DistrictView, 0, len(m.cfg.districts))
 	for d, dist := range m.cfg.districts {
 		s := m.s.Districts[d]
 		if role.keeper() {
@@ -228,7 +229,11 @@ func (m *Match) logs() []LogView {
 }
 
 func (m *Match) links() []Link {
-	var out []Link
+	count := 0
+	for _, d := range m.cfg.districts {
+		count += len(d.needs)
+	}
+	out := make([]Link, 0, count)
 	for _, d := range m.cfg.districts {
 		for _, n := range d.needs {
 			out = append(out, Link{District: d.id, Need: m.cfg.districts[n].id})
@@ -246,6 +251,7 @@ func (m *Match) toolbox() []ToolView {
 }
 
 func (m *Match) addHand(v *RoleView) {
+	v.Hand = make([]CardView, 0, m.cfg.handSize)
 	for _, s := range m.s.Hands[v.Role] {
 		if s.Card == none {
 			v.NextCardTicks = append(v.NextCardTicks, s.ReadyAt-m.s.Tick)
@@ -257,7 +263,7 @@ func (m *Match) addHand(v *RoleView) {
 }
 
 func (m *Match) activeAttacks(withLinks bool) []ActiveAttack {
-	var out []ActiveAttack
+	out := make([]ActiveAttack, 0, len(m.s.Faults))
 	for _, f := range m.s.Faults {
 		a := ActiveAttack{Attack: m.cfg.attacks[f.Attack].id, District: m.cfg.districts[f.District].id}
 		if withLinks && f.Need != none {

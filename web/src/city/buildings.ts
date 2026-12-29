@@ -1,74 +1,119 @@
-import type { Graphics } from "pixi.js";
+import type { Camera, Part, Spot } from "./solid";
 
 export const colours = {
-  concrete: 0x2c6470,
-  behind: 0x245560,
-  dark: 0x17333a,
+  dark: 0x1d3f48,
   deep: 0x10262c,
   lamp: 0xffc44d,
+  /** The same lamps in the wall that is turned away. */
+  lampAside: 0xf0b142,
   paper: 0xeef4f1,
   breaker: 0xf0567a,
+  ground: 0x34696c,
+  kerb: 0x4d8583,
+  shadow: 0x234c52,
+  leaf: 0x4f9a78,
 };
 
-/** A box in shares of the drawing: x, width and height. All stand on the ground. */
-type Block = readonly [x: number, width: number, height: number];
+/** Greys that the colour of a district is laid over. */
+export const shade = { roof: 0xffffff, left: 0xcccccc, right: 0x969696, inside: 0x505050 };
 
-interface Shape {
-  blocks: readonly Block[];
-  /** What makes it recognisable, painted in white so that it can be tinted. */
-  body?: (g: Graphics, w: number, h: number) => void;
+export interface District {
+  wall: number;
+  /** From back to front, because what is drawn later covers what was before. */
+  parts: readonly Part[];
+  trees: readonly (readonly [x: number, z: number])[];
   /** Signs keep their colour when the district is dark. */
-  sign?: (g: Graphics, w: number, h: number) => void;
+  sign?: (see: Camera) => Spot[][];
+  /** Heights of the three small buildings in a phone's list. */
+  row: readonly [number, number, number];
 }
 
-const cross = (g: Graphics, x: number, y: number, r: number) => {
-  g.rect(x - r / 3, y - r, (r / 3) * 2, r * 2).rect(x - r, y - r / 3, r * 2, (r / 3) * 2).fill(colours.paper);
-};
+const box = (x: number, z: number, w: number, d: number, h: number, base = 0): Part => ({ kind: "box", x, z, w, d, h, base });
 
-/** The five districts, cut out of flat paper. */
-export const shapes: Record<string, Shape> = {
+/** A flat sign that leans like the left wall, from shares of its size. */
+const plate = (see: Camera, at: Spot, size: number, points: readonly (readonly [number, number])[]) =>
+  points.map(([x, y]) => ({ x: at.x + x * size, y: at.y + y * size + x * size * (see.b / see.a) }));
+
+export const districts: Record<string, District> = {
   power: {
-    blocks: [[0.02, 0.36, 0.4], [0.74, 0.22, 0.5]],
-    body: (g, w, h) => {
-      for (const [x, top] of [[0.42, 0.28], [0.59, 0.4]] as const) {
-        g.poly([x * w, h, (x + 0.025) * w, top * h, (x + 0.105) * w, top * h, (x + 0.13) * w, h]).fill(0xffffff);
-      }
-    },
+    wall: 0x7d8f96,
+    parts: [
+      { kind: "drum", x: 0.27, z: 0.32, r: 0.21, h: 0.7, waist: 0.62, top: 0.7, open: true },
+      { kind: "drum", x: 0.69, z: 0.26, r: 0.19, h: 0.56, waist: 0.62, top: 0.7, open: true },
+      box(0.08, 0.64, 0.5, 0.28, 0.34),
+      box(0.68, 0.58, 0.24, 0.34, 0.46),
+    ],
+    trees: [],
+    row: [0.6, 1, 0.8],
   },
   exchange: {
-    blocks: [[0.03, 0.26, 0.48], [0.32, 0.36, 0.8], [0.71, 0.24, 0.54]],
-    sign: (g, w, h) => {
-      const x = w * 0.5;
-      g.moveTo(x, h * 0.2).lineTo(x, h * 0.05).moveTo(x - 6, h * 0.05 + 8).lineTo(x, h * 0.05).lineTo(x + 6, h * 0.05 + 8);
-      g.stroke({ width: 2, color: colours.paper, alpha: 0.6 });
+    wall: 0x4c97a3,
+    parts: [
+      box(0.28, 0.28, 0.36, 0.36, 0.84),
+      box(0.06, 0.7, 0.34, 0.24, 0.42),
+      box(0.7, 0.06, 0.24, 0.36, 0.54),
+      box(0.7, 0.62, 0.24, 0.3, 0.2),
+    ],
+    trees: [[0.52, 0.88]],
+    sign: (see) => {
+      const at = see.at(0.46, 0.46, 0.84);
+      const tall = see.rise * 0.14;
+      const arrow = [[-0.08, 0], [-0.08, -0.7], [-0.34, -0.6], [0, -1], [0.34, -0.6], [0.08, -0.7], [0.08, 0]] as const;
+      return [arrow.map(([x, y]) => ({ x: at.x + x * tall, y: at.y + y * tall }))];
     },
+    row: [0.8, 1, 0.6],
   },
   water: {
-    blocks: [[0.02, 0.3, 0.36], [0.72, 0.25, 0.46]],
-    body: (g, w, h) => {
-      const top = h * 0.24;
-      g.roundRect(w * 0.34, top, w * 0.35, h * 0.24, 6).poly([w * 0.34, top + 4, w * 0.515, top - h * 0.08, w * 0.69, top + 4]).fill(0xffffff);
-      for (const x of [0.38, 0.5, 0.62]) g.rect(w * x, top + h * 0.2, w * 0.03, h * 0.56).fill(0xffffff);
-      g.rect(w * 0.38, h * 0.7, w * 0.27, 3).fill(0xffffff);
-    },
+    wall: 0x5c95bd,
+    parts: [
+      box(0.06, 0.1, 0.24, 0.3, 0.34),
+      ...[[0.36, 0.36], [0.6, 0.36], [0.36, 0.6], [0.6, 0.6]].map(([x = 0, z = 0]) => box(x, z, 0.05, 0.05, 0.44)),
+      { kind: "drum", x: 0.505, z: 0.505, r: 0.21, base: 0.44, h: 0.26, lights: true },
+      { kind: "drum", x: 0.505, z: 0.505, r: 0.23, base: 0.7, h: 0.16, waist: 0.5, top: 0.02 },
+      box(0.06, 0.74, 0.36, 0.2, 0.28),
+      box(0.76, 0.1, 0.18, 0.36, 0.42),
+      { kind: "drum", x: 0.8, z: 0.78, r: 0.15, h: 0.05, open: true },
+    ],
+    trees: [],
+    row: [0.6, 0.8, 1],
   },
   hospital: {
-    blocks: [[0.02, 0.38, 0.62], [0.44, 0.28, 0.74], [0.76, 0.2, 0.52]],
-    sign: (g, w, h) => {
-      cross(g, w * 0.58, h * 0.16, Math.min(10, w * 0.08));
+    wall: 0xa9bfbd,
+    parts: [
+      box(0.16, 0.14, 0.52, 0.34, 0.74),
+      box(0.06, 0.56, 0.4, 0.36, 0.38),
+      box(0.74, 0.08, 0.2, 0.44, 0.5),
+      box(0.56, 0.66, 0.3, 0.2, 0.14),
+    ],
+    trees: [[0.92, 0.66], [0.92, 0.88]],
+    sign: (see) => {
+      const at = see.at(0.42, 0.48, 0.88);
+      const [o, i] = [0.5, 0.17];
+      const cross = [[-i, -o], [i, -o], [i, -i], [o, -i], [o, i], [i, i], [i, o], [-i, o], [-i, i], [-o, i], [-o, -i], [-i, -i]] as const;
+      return [plate(see, at, Math.min(24, see.a * 0.34), cross)];
     },
+    row: [1, 0.8, 0.8],
   },
   metro: {
-    blocks: [[0.74, 0.22, 0.6]],
-    body: (g, w, h) => {
-      // A station hall with a round roof.
-      g.moveTo(w * 0.02, h).lineTo(w * 0.02, h * 0.72).quadraticCurveTo(w * 0.36, h * 0.36, w * 0.7, h * 0.72).lineTo(w * 0.7, h).fill(0xffffff);
-    },
+    wall: 0x7b84ad,
+    parts: [
+      box(0.08, 0.08, 0.26, 0.26, 0.44),
+      box(0.72, 0.06, 0.22, 0.28, 0.7),
+      box(0.08, 0.42, 0.8, 0.44, 0.24),
+      { kind: "vault", x: 0.06, z: 0.4, w: 0.84, d: 0.48, base: 0.24, h: 0.2 },
+    ],
+    trees: [],
+    row: [0.6, 0.6, 1],
   },
 };
 
-/** Windows on parts that are not boxes: x, y, width and height in shares. */
-export const extraWindows: Record<string, readonly (readonly [number, number, number, number])[]> = {
-  water: [[0.38, 0.28, 0.27, 0.16]],
-  metro: [[0.08, 0.7, 0.56, 0.26]],
-};
+/**
+ * The small buildings of a phone's list, from left to right. They stand on the
+ * line through the two side corners, so none hides another.
+ */
+export function rowOf(id: string): Part[] {
+  return (districts[id]?.row ?? []).map((h, i) => {
+    const middle = (i * 2 + 1) / 6;
+    return box(middle - 0.2, 1 - middle - 0.105, 0.4, 0.21, h);
+  });
+}

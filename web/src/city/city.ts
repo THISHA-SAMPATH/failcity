@@ -3,14 +3,16 @@ import "pixi.js/unsafe-eval";
 import { Container, Graphics, Sprite, Texture, Ticker, WebGLRenderer } from "pixi.js";
 
 import { State } from "../gen/failcity/v1/game_pb";
-import { colours, extraWindows, shapes } from "./buildings";
+import { colours, districts, rowOf, shade } from "./buildings";
 import { delay, type Lights } from "./scene";
+import { camera, corners, faces, type Box, type Camera, type Drum, type Spot, type Vault, type Wall } from "./solid";
 
 const sweep = 700; // ms that darkness or light needs to cross a district
 const fade = 180;
 
 interface Pane {
   sprite: Sprite;
+  lamp: number;
   x: number;
   y: number;
   rank: number;
@@ -24,7 +26,9 @@ interface Tower {
   box: Container;
   width: number;
   height: number;
-  body?: Graphics;
+  wall: number;
+  bodies: Graphics[];
+  ground?: Graphics;
   out?: Graphics;
   glow?: Sprite;
   panes: Pane[];
@@ -42,6 +46,109 @@ const mix = (a: number, b: number, k: number) => {
   const part = (shift: number) => Math.round(((a >> shift) & 255) * (1 - k) + ((b >> shift) & 255) * k) << shift;
   return part(16) | part(8) | part(0);
 };
+
+type AddPane = (x: number, y: number, w: number, h: number, slope: number, lamp: number) => void;
+interface Step {
+  x: number;
+  y: number;
+}
+
+/** Windows in even rows on a wall. */
+function windows(wall: Wall, step: Step, lamp: number, pane: AddPane) {
+  const across = Math.floor((wall.width - 1) / step.x);
+  const up = Math.floor((wall.height - 3) / step.y);
+  const left = (wall.width - across * step.x) / 2 + step.x * 0.18;
+  for (let i = 0; i < across; i++) {
+    for (let j = 0; j < up; j++) {
+      const x = left + i * step.x;
+      pane(wall.x + x, wall.y + x * wall.slope + 4 + j * step.y, step.x * 0.64, step.y * 0.62, wall.slope, lamp);
+    }
+  }
+}
+
+function drawBox(g: Graphics, see: Camera, p: Box, step: Step, pane: AddPane) {
+  const top = (p.base ?? 0) + p.h;
+  const { left, right } = faces(see, p);
+  g.poly(corners(left)).fill(shade.left).poly(corners(right)).fill(shade.right);
+  g.poly([see.at(p.x, p.z, top), see.at(p.x + p.w, p.z, top), see.at(p.x + p.w, p.z + p.d, top), see.at(p.x, p.z + p.d, top)]).fill(shade.roof);
+  windows(left, step, colours.lamp, pane);
+  windows(right, step, colours.lampAside, pane);
+}
+
+function drawDrum(g: Graphics, see: Camera, p: Drum, pane: AddPane) {
+  const [base, waist, top] = [p.base ?? 0, p.waist ?? 1, p.top ?? 1];
+  const [rx, ry] = [p.r * see.a * Math.SQRT2, p.r * see.b * Math.SQRT2];
+  // The edge bends through the radius at the foot, in the middle and on top.
+  const radius = (k: number) => (1 - k) * (1 - 2 * k) + 4 * k * (1 - k) * waist + k * (2 * k - 1) * top;
+  const middle = (k: number) => see.at(p.x, p.z, base + p.h * k);
+  const steps = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1];
+  // The part of the outside between two angles, seen from the front.
+  const side = (from: number, to: number): Spot[] => [
+    ...steps.map((k) => {
+      const turn = from + (to - from) * k;
+      return { x: middle(0).x + Math.cos(turn) * rx, y: middle(0).y + Math.sin(turn) * ry };
+    }),
+    ...steps.map((k) => ({ x: middle(k).x + Math.cos(to) * rx * radius(k), y: middle(k).y + Math.sin(to) * ry * radius(k) })),
+    ...steps.toReversed().map((k) => ({ x: middle(k).x + Math.cos(from) * rx * radius(k), y: middle(k).y + Math.sin(from) * ry * radius(k) })),
+  ];
+  const tones = [shade.right, 0xb0b0b0, shade.left, 0xdcdcdc];
+  tones.forEach((tone, i) => g.poly(side((i * Math.PI) / 4, ((i + 1) * Math.PI) / 4)).fill(tone));
+  const roof = middle(1);
+  if (top > 0.1) g.ellipse(roof.x, roof.y, rx * top, ry * top).fill(shade.roof);
+  if (p.open) g.ellipse(roof.x, roof.y, rx * top * 0.8, ry * top * 0.8).fill(shade.inside);
+  if (!p.lights) return;
+  const height = p.h * see.rise;
+  for (const turn of [0.18, 0.32, 0.46, 0.6, 0.74, 0.88]) {
+    const wide = rx * 0.27 * Math.sin(turn * Math.PI);
+    const slope = (-ry * Math.cos(turn * Math.PI)) / rx;
+    pane(roof.x + Math.cos(turn * Math.PI) * rx - wide / 2, roof.y + Math.sin(turn * Math.PI) * ry + height * 0.3, wide, height * 0.4, slope, turn < 0.4 ? colours.lampAside : colours.lamp);
+  }
+}
+
+function drawVault(g: Graphics, see: Camera, p: Vault, step: Step, pane: AddPane) {
+  const base = p.base ?? 0;
+  const count = 12;
+  const edge = (x: number, i: number) => {
+    const turn = (i / count) * Math.PI;
+    return see.at(x, p.z + (p.d / 2) * (1 + Math.cos(turn)), base + p.h * Math.sin(turn));
+  };
+  for (let i = count - 1; i >= 0; i--) {
+    const light = Math.round(0xcc + 0x33 * Math.sin(((i + 0.5) / count) * Math.PI));
+    g.poly([edge(p.x, i), edge(p.x, i + 1), edge(p.x + p.w, i + 1), edge(p.x + p.w, i)]).fill(light * 0x10101);
+  }
+  g.poly(Array.from({ length: count + 1 }, (_, i) => edge(p.x + p.w, i))).fill(shade.right);
+  // One row of windows, as wide as the arch is at their upper edge.
+  const width = p.d * see.a * 0.62;
+  const start = see.at(p.x + p.w, p.z + p.d * 0.81, base + p.h * 0.62);
+  windows({ ...start, width, height: step.y + 3, slope: -see.b / see.a }, step, colours.lampAside, pane);
+}
+
+function tree(g: Graphics, see: Camera, x: number, z: number) {
+  const foot = see.at(x, z, 0);
+  const [wide, tall] = [see.a * 0.055, see.a * 0.2];
+  g.rect(foot.x - 1, foot.y - tall * 0.3, 2, tall * 0.3).fill(colours.deep);
+  g.poly([foot.x - wide, foot.y - tall * 0.25, foot.x, foot.y - tall, foot.x + wide, foot.y - tall * 0.25]).fill(colours.leaf);
+  g.poly([foot.x, foot.y - tall * 0.2, foot.x, foot.y - tall, foot.x + wide, foot.y - tall * 0.25]).fill(0x357059);
+}
+
+/**
+ * The land of one district, with the shadows of its buildings. The plots do not
+ * touch and nothing joins them: a road would tell who needs whom.
+ */
+function plot(see: Camera, parts: readonly (Box | Drum | Vault)[]): Graphics {
+  const g = new Graphics();
+  const flat = (x: number, z: number, w: number, d: number) => [see.at(x, z, 0), see.at(x + w, z, 0), see.at(x + w, z + d, 0), see.at(x, z + d, 0)];
+  const slope = see.b / see.a;
+  g.poly(corners({ ...see.at(0, 1, 0), width: see.a, height: see.deck, slope })).fill(0x1f4a50);
+  g.poly(corners({ ...see.at(1, 1, 0), width: see.a, height: see.deck, slope: -slope })).fill(0x17383e);
+  g.poly(flat(0, 0, 1, 1)).fill(colours.kerb).poly(flat(0.02, 0.02, 0.96, 0.96)).fill(colours.ground);
+  for (const p of parts) {
+    if (p.kind === "vault") continue;
+    const [x, z, w, d] = p.kind === "drum" ? [p.x, p.z - p.r * 0.7, p.r, p.r * 1.4] : [p.x, p.z, p.w, p.d];
+    g.poly(flat(x, z, Math.min(0.98 - x, w + p.h * 0.45), d)).fill(colours.shadow);
+  }
+  return g;
+}
 
 function softLight(): Texture {
   const c = document.createElement("canvas");
@@ -168,61 +275,64 @@ export class City {
         const l = this.#lights.find((x) => x.id === id);
         if (l) this.#light(tower, l, undefined);
       }
-      tower.box.position.set(r.x - stage.x, r.y - stage.y);
+      // Whole pixels, or the windows would look different after each move.
+      tower.box.position.set(Math.round(r.x - stage.x), Math.round(r.y - stage.y));
     });
     this.#wake();
   }
 
   #build(id: string, width: number, height: number): Tower {
-    const tower: Tower = { box: new Container(), width, height, panes: [] };
-    const seed = Object.keys(shapes).indexOf(id) * 1009;
-    const pane = (x: number, y: number, w: number, h: number) => {
-      const sprite = new Sprite(Texture.WHITE);
-      sprite.position.set(Math.round(x), Math.round(y));
-      sprite.setSize(w, h);
-      sprite.tint = colours.deep;
-      tower.box.addChild(sprite);
-      const rank = scatter(seed + tower.panes.length);
-      tower.panes.push({ sprite, x, y, rank, light: 0, goal: 0, from: 0, startsAt: 0 });
-    };
-    const grid = (x: number, y: number, w: number, h: number, stepX: number, stepY: number) => {
-      const across = Math.max(1, Math.floor((w - 4) / stepX));
-      const up = Math.max(1, Math.floor((h - 6) / stepY));
-      const left = x + (w - across * stepX) / 2 + stepX * 0.2;
-      for (let i = 0; i < across; i++) {
-        for (let j = 0; j < up; j++) {
-          pane(left + i * stepX, y + 6 + j * stepY, stepX * 0.6, stepY * 0.62);
-        }
-      }
-    };
-
-    const shape = shapes[id];
-    if (height < 60 || !shape) {
-      // A row in the list on a phone: the same lights, without the walls.
-      grid(0, (height - 23) / 2 - 6, width, 34, (width - 4) / 8, 14);
-    } else {
+    const plan = districts[id];
+    const tower: Tower = { box: new Container(), width, height, wall: plan?.wall ?? 0xffffff, bodies: [], panes: [] };
+    if (!plan) return tower;
+    const see = camera(width, height);
+    // A row in the list on a phone has no room for a plot of land.
+    const small = height < 60;
+    if (!small) {
       const glow = new Sprite(this.#glow);
       glow.position.set(-width * 0.2, height * 0.05);
       glow.setSize(width * 1.4, height * 1.1);
       glow.tint = colours.lamp;
-      const body = new Graphics();
-      shape.body?.(body, width, height);
-      for (const [x, w, h] of shape.blocks) body.rect(x * width, height * (1 - h), w * width, height * h).fill(0xffffff);
-      tower.box.addChild(glow, body);
       tower.glow = glow;
-      tower.body = body;
-      const [stepX, stepY] = [Math.max(6, Math.min(12, width / 15)), Math.max(8, Math.min(15, height / 14))];
-      for (const [x, w, h] of shape.blocks) grid(x * width, height * (1 - h), w * width, height * h, stepX, stepY);
-      for (const [x, y, w, h] of extraWindows[id] ?? []) grid(x * width, y * height, w * width, h * height, stepX, stepY);
-      const sign = new Graphics();
-      shape.sign?.(sign, width, height);
-      const out = new Graphics();
-      const [cx, cy, r] = [width / 2, height * 0.62, Math.min(18, width * 0.14)];
-      out.moveTo(cx - r, cy - r).lineTo(cx + r, cy + r).moveTo(cx + r, cy - r).lineTo(cx - r, cy + r);
-      out.stroke({ width: 6, color: colours.breaker, cap: "round" });
-      tower.out = out;
-      tower.box.addChild(sign, out);
+      tower.ground = plot(see, plan.parts.filter((p) => p.kind !== "vault" && !p.base));
+      tower.box.addChild(glow, tower.ground);
     }
+    const seed = Object.keys(districts).indexOf(id) * 1009;
+    const pane: AddPane = (x, y, w, h, slope, lamp) => {
+      const sprite = new Sprite(Texture.WHITE);
+      sprite.position.set(x, y);
+      sprite.setSize(w * Math.hypot(1, slope), h);
+      sprite.skew.y = Math.atan(slope);
+      sprite.tint = colours.deep;
+      tower.box.addChild(sprite);
+      const rank = scatter(seed + tower.panes.length);
+      tower.panes.push({ sprite, lamp, x, y, rank, light: 0, goal: 0, from: 0, startsAt: 0 });
+    };
+    const step = small ? { x: 5, y: 6 } : { x: Math.max(5, Math.min(10, width / 20)), y: Math.max(8, Math.min(13, height / 14)) };
+    // One part after the other, so that a wall also covers windows behind it.
+    for (const p of small ? rowOf(id) : plan.parts) {
+      const g = new Graphics();
+      tower.bodies.push(g);
+      tower.box.addChild(g);
+      if (p.kind === "box") drawBox(g, see, p, step, pane);
+      else if (p.kind === "drum") drawDrum(g, see, p, pane);
+      else drawVault(g, see, p, step, pane);
+    }
+    if (small) return tower;
+    const signs = new Graphics();
+    for (const [x, z] of plan.trees) tree(signs, see, x, z);
+    for (const sign of plan.sign?.(see) ?? []) {
+      // The dark copy beside it is the thickness of the sign.
+      signs.poly(sign.map((q) => ({ x: q.x + 2, y: q.y - 1 }))).fill(0x8fa5a3).poly(sign).fill(colours.paper);
+    }
+    const out = new Graphics();
+    const [cx, cy, r] = [width / 2, height * 0.6, Math.min(18, width * 0.14)];
+    for (const [away, colour] of [[2.5, colours.deep], [0, colours.breaker]] as const) {
+      out.moveTo(cx - r + away, cy - r + away).lineTo(cx + r + away, cy + r + away).moveTo(cx + r + away, cy - r + away).lineTo(cx - r + away, cy + r + away);
+      out.stroke({ width: 6, color: colour, cap: "round" });
+    }
+    tower.out = out;
+    tower.box.addChild(signs, out);
     return tower;
   }
 
@@ -264,11 +374,13 @@ export class City {
         p.light = p.from + (p.goal - p.from) * k;
         moving ||= p.light !== p.goal;
       }
-      p.sprite.tint = mix(colours.deep, colours.lamp, p.light);
+      p.sprite.tint = mix(colours.deep, p.lamp, p.light);
       sum += p.light;
     }
     const lit = tower.panes.length > 0 ? sum / tower.panes.length : 0;
-    if (tower.body) tower.body.tint = mix(colours.dark, colours.concrete, Math.min(1, lit * 4));
+    const tint = mix(colours.dark, tower.wall, Math.min(1, lit * 4));
+    for (const body of tower.bodies) body.tint = tint;
+    if (tower.ground) tower.ground.tint = mix(0x9aa8a8, 0xffffff, lit);
     if (tower.glow) tower.glow.alpha = lit * 0.16;
     if (tower.out) tower.out.visible = tower.state === State.DOWN && !moving;
     return moving;

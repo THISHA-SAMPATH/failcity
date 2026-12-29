@@ -33,6 +33,16 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 
 **To check in the player test**
 - Each symptom belongs to one attack. A player who learns all ten could name the fix without readings or logs.
+- Time the real repairs. In trials of 1,000 normal bot matches, Keepers won 93.8% when a repair took 20 s on average, 54.2% at 24 s and 13.7% at 28 s.
+
+## Bots and balance
+
+- A bot gets only its own role's view, the printed rules and its teammates' calls. The printed rules leave out the links, because only two roles may know them.
+- Teams talk in five fixed calls: use a tool, look at a district, false alarm, that didn't help, and strike. They arrive after a short delay.
+- Bot speeds in `rules/bots.yaml` were chosen before any match was played and not adjusted to reach the target. The player test decides what is realistic.
+- A long match uses nearly every card, so "in 60% of wins" would fail them all. The target is instead that Breakers win at most 60% of the matches in which a card is played more often per minute than usual.
+- "Decided by 2:00" means that the people left at that moment point to one winner at least 95% of the time.
+- `docs/balance.csv` keeps a summary. The command in `docs/BALANCE.md` repeats it exactly.
 
 ## Servers
 

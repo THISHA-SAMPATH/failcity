@@ -1,0 +1,31 @@
+# Local development only. Ports are bound to 127.0.0.1 so nothing on the
+# network can reach them.
+services:
+  nats:
+    image: nats:2.15.4-alpine
+    command: ["--jetstream", "--store_dir=/data"]
+    ports:
+      - "127.0.0.1:4222:4222"
+    volumes:
+      - nats-data:/data
+
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set it in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set it in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Version 18 images keep data in a versioned folder below this path.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  nats-data:
+  postgres-data:

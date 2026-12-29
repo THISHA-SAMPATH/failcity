@@ -71,11 +71,14 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 - On a phone only the city scrolls. The tools stay in place, so nothing moves under a finger when a clue appears.
 - The clock and the people are drawn ten times a second, the rest only when it changes. That keeps taps quick on a slow phone.
 - Keepers see what a tool does, but not which fault it fixes. Finding that out is the game.
+- The guide tells what each card and tool does, but not which belong together or which district needs which. Its numbers are read from `rules/cards.yaml` when the website is built, and nothing else from that file goes into the page.
 - The seat's token is kept in the tab, so a reload returns to the match.
 - `jsdom` and `@testing-library/react`, with the `@testing-library/dom` it needs, replace a fake browser of our own. They are for tests only.
 
 **Look and sound**
-- PixiJS draws the districts. Names, states and clues stay ordinary text, so a screen reader, a phone and a browser without WebGL all work. The drawing never catches a tap.
+- PixiJS draws the districts as solid models from one fixed angle. That replaces a 3D library, which would be too big and too slow for cheap phones.
+- Each district stands on its own land. A road between two would tell who needs whom.
+- Names, states and clues stay ordinary text, so a screen reader, a phone and a browser without WebGL all work. The drawing never catches a tap.
 - Lamp yellow is only for light in windows. Each state also has a word and a shape.
 - Only the Detective and the Planner see from which side the darkness comes, because the direction tells which district needs which. For everybody else the windows go out here and there.
 - A player hears only what their own view shows. Every sound is also written down.

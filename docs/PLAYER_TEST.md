@@ -38,12 +38,14 @@ If you changed a network to private only for this, change it back.
 
 1. Say only this: "One team breaks the city. The other keeps the lights on. Your
    screen shows what only you know. Talk to your team."
-2. Seat three people on each side. Teams should not see each other's screens.
-3. Play two matches with normal energy. In the second, the teams change sides.
-4. Do not explain or help. Write down the first time each person asks or gets
+2. Give everybody two minutes to read "How to play" on the first page.
+3. Seat three people on each side. Teams should not see each other's screens.
+4. Play two matches with normal energy. In the second, the teams change sides.
+5. Do not explain or help. Write down the first time each person asks or gets
    stuck, and what they were looking at.
-5. Watch whether one Breaker spends all the shared energy while the others wait.
-6. After each match, everybody answers the two questions on their screen.
+6. Watch who opens the "?" during a match, and for what.
+7. Watch whether one Breaker spends all the shared energy while the others wait.
+8. After each match, everybody answers the two questions on their screen.
 
 ## After
 

@@ -1,7 +1,17 @@
+import { create } from "@bufbuild/protobuf";
 import { useState } from "react";
 
 import type { Game, GameState } from "../game/game";
+import { CityArt } from "../city/CityArt";
+import { DistrictsSchema, State } from "../gen/failcity/v1/game_pb";
 import { named, t } from "../text";
+import { Sky } from "./Sky";
+
+// A quiet evening, before anything fails.
+const evening = create(DistrictsSchema, {
+  items: ["power", "exchange", "hospital", "water", "metro"].map((id) => ({ id, state: State.WORKING })),
+});
+const picture = { subscribe: () => () => undefined, view: () => ({ tick: 0, districts: evening }) };
 
 export function Home({ game, state }: { game: Game; state: GameState }) {
   const [name, setName] = useState("");
@@ -9,6 +19,15 @@ export function Home({ game, state }: { game: Game; state: GameState }) {
   const busy = state.link !== "off";
   return (
     <main className="page">
+      <div className="stage skyline" aria-hidden="true">
+        <Sky passed={0.3} lit={1} />
+        <div className="city">
+          {evening.items.map((d) => (
+            <span key={d.id} className="art" data-art={d.id} />
+          ))}
+        </div>
+        <CityArt source={picture} />
+      </div>
       <h1>{t("app.title")}</h1>
       <p>{t("app.tagline")}</p>
       {state.notice && (

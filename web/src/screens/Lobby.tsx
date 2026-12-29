@@ -22,6 +22,7 @@ export function Lobby({ game, room, code, rulebook }: { game: Game; room: Room; 
   const team = (breakers: boolean) => (
     <section className={breakers ? "team breakers" : "team keepers"}>
       <h2>{t(breakers ? "team.breakers" : "team.keepers")}</h2>
+      <p>{t(breakers ? "goal.breakers" : "goal.keepers", { people: "5,000" })}</p>
       {room.seats
         .filter((s) => isBreaker(s.role) === breakers)
         .map((s) => (

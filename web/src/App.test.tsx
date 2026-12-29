@@ -26,10 +26,10 @@ class FakeGame {
   asked: Request[] = [];
   created: string[] = [];
   answer: ((reason: string) => void)[] = [];
-  #f = () => { /* nobody listens yet */ };
+  #listeners = new Set<() => void>();
   subscribe = (f: () => void) => {
-    this.#f = f;
-    return () => { /* one test, one page */ };
+    this.#listeners.add(f);
+    return () => this.#listeners.delete(f);
   };
   get = () => this.state;
   createRoom(n: string) { this.created.push(n); }
@@ -42,7 +42,7 @@ class FakeGame {
   show(s: Partial<GameState>) {
     act(() => {
       this.state = { ...this.state, ...s };
-      this.#f();
+      this.#listeners.forEach((f) => { f(); });
     });
   }
 }
@@ -180,16 +180,16 @@ test("countdowns run on, though the board is drawn only when it changes", () => 
   expect(restart()).not.toContain("locked");
 });
 
-test("a new tick alone does not draw the districts again", () => {
-  play(Role.WATCHER, { symptoms: {}, readings: {} });
+test("a new tick alone does not draw the board again", () => {
+  play(Role.WATCHER, { symptoms: {}, readings: { items: districts.map((district) => ({ district, codes: [] })) } });
   const view = game.state.view ?? create(ViewSchema);
-  const items = view.districts?.items ?? [];
+  const items = view.readings?.items ?? [];
   let drawn = 0;
-  const districts = { ...view.districts, get items() { drawn++; return items; } } as unknown as NonNullable<typeof view.districts>;
-  game.show({ view: { ...view, districts } });
+  const readings = { ...view.readings, get items() { drawn++; return items; } } as unknown as NonNullable<typeof view.readings>;
+  game.show({ view: { ...view, readings } });
   const before = drawn;
   expect(before).toBeGreaterThan(0);
-  game.show({ view: { ...view, districts, tick: 101, people: 9400 } });
+  game.show({ view: { ...view, readings, tick: 101, people: 9400 } });
   expect(screen.getByText("9,400 people")).toBeTruthy();
   expect(drawn).toBe(before);
 });

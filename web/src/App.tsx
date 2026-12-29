@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import type { Game } from "./game/game";
 import { myRole } from "./game/roles";
@@ -7,10 +7,13 @@ import { Home } from "./screens/Home";
 import { Lobby } from "./screens/Lobby";
 import { Match } from "./screens/Match";
 import { Result } from "./screens/Result";
+import { Soundscape } from "./sound/soundscape";
 import { t } from "./text";
 
 export function App({ game }: { game: Game }) {
   const state = useSyncExternalStore(game.subscribe, game.get, game.get);
+  const [sound] = useState(() => new Soundscape(game, localStorage));
+  useEffect(() => sound.start(), [sound]);
   const { room, view, rulebook } = state;
   if (!room || !rulebook) {
     return <Home game={game} state={state} />;
@@ -25,7 +28,7 @@ export function App({ game }: { game: Game }) {
     return (
       <>
         {lost}
-        <Match key={role} game={game} role={role} room={room} view={view} rulebook={rulebook} calls={state.calls} />
+        <Match key={role} game={game} sound={sound} role={role} room={room} view={view} rulebook={rulebook} calls={state.calls} />
       </>
     );
   }

@@ -1,5 +1,6 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 
+import { CityArt } from "../city/CityArt";
 import type { Game } from "../game/game";
 import { callIds, isBreaker, roleId, states } from "../game/roles";
 import {
@@ -13,11 +14,15 @@ import {
   type RulebookTool,
   type View,
 } from "../gen/failcity/v1/game_pb";
+import type { Soundscape } from "../sound/soundscape";
 import { named, t } from "../text";
 import { PickButton } from "./PickButton";
+import { Sky } from "./Sky";
+import { Caption, SoundButton } from "./Sounds";
 
 interface Props {
   game: Game;
+  sound: Soundscape;
   role: Role;
   room: Room;
   view: View;
@@ -34,6 +39,7 @@ const samePick = (a: Pick | undefined, b: Pick) => JSON.stringify(a) === JSON.st
 const place = (id: string) => named(`district.${id}`);
 const toolName = (id: string) => named(`tool.${id}.name`);
 const goal = 5000;
+const fullEnergy = 10;
 
 function pickName(p: Pick): string {
   if (p.do === "act") {
@@ -57,7 +63,7 @@ function pickName(p: Pick): string {
 export function Match(props: Props) {
   return (
     <main className={`match ${isBreaker(props.role) ? "breakers" : "keepers"}`}>
-      <Top view={props.view} rulebook={props.rulebook} />
+      <Top {...props} />
       <Board {...props} />
     </main>
   );
@@ -66,21 +72,38 @@ export function Match(props: Props) {
 const secondsLeft = (until: number, view: View, rulebook: Rulebook) =>
   Math.max(0, Math.ceil((until - (view.tick ?? 0)) / rulebook.ticksPerSecond));
 
-function Top({ view, rulebook }: { view: View; rulebook: Rulebook }) {
+function Top({ view, rulebook, room, role, sound }: Props) {
   const left = secondsLeft(view.endTick ?? 0, view, rulebook);
   const people = view.people ?? 0;
   return (
     <header>
+      <Sky passed={(view.tick ?? 0) / Math.max(1, view.endTick ?? 1)} lit={people / (2 * goal)} />
       <p className="clock">{t("match.time", { time: `${String(Math.floor(left / 60))}:${String(left % 60).padStart(2, "0")}` })}</p>
-      <p className="people">
-        <b>{t("match.people", { people: people.toLocaleString("en") })}</b>
-        <progress value={people} max={2 * goal} aria-hidden="true" />
-      </p>
-      <p className="energy">
-        <b>{t("match.energy", { energy: view.energy ?? 0 })}</b>
-        {view.keeperEnergy !== undefined && <span>{t("match.keeper_energy", { energy: view.keeperEnergy })}</span>}
-      </p>
+      <p className="people">{t("match.people", { people: people.toLocaleString("en") })}</p>
+      <p className="goal">{t(isBreaker(role) ? "goal.breakers" : "goal.keepers", { people: goal.toLocaleString("en") })}</p>
+      <p className="mode">{t(room.cityMode === CityMode.LIVE ? "mode.live" : "mode.simulated")}</p>
+      <SoundButton sound={sound} />
+      <Caption sound={sound} />
     </header>
+  );
+}
+
+function Energy({ energy }: { energy: number }) {
+  return (
+    <span className="pips" aria-hidden="true">
+      {Array.from({ length: fullEnergy }, (_, i) => (
+        <i key={i} className={i < energy ? "full" : ""} />
+      ))}
+    </span>
+  );
+}
+
+function Cost({ cost }: { cost: number }) {
+  return (
+    <span className="cost">
+      <span className="unseen">{t("match.cost", { cost })}</span>
+      <span aria-hidden="true">{cost}</span>
+    </span>
   );
 }
 
@@ -99,13 +122,13 @@ function countdowns({ view, rulebook }: Props): string {
 function sameBoard(a: Props, b: Props): boolean {
   const { view: oldView, ...old } = a;
   const { view, ...now } = b;
-  const often = ["tick", "people", "endTick", "keeperEnergy"];
+  const often = ["tick", "people", "endTick"];
   const same = <T extends object>(x: T, y: T) =>
     [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => often.includes(k) || Object.is(x[k as keyof T], y[k as keyof T]));
   return same(old, now) && same(oldView, view) && countdowns(a) === countdowns(b);
 }
 
-const Board = memo(function Board({ game, role, room, view, rulebook, calls }: Props) {
+const Board = memo(function Board({ game, role, view, rulebook, calls }: Props) {
   const [pick, setPick] = useState<Pick>();
   const [link, setLink] = useState<{ pick: Pick; district: string; needs: string[] }>();
   const [faking, setFaking] = useState(false);
@@ -224,6 +247,8 @@ const Board = memo(function Board({ game, role, room, view, rulebook, calls }: P
     };
   }, []);
 
+  const source = useMemo(() => ({ subscribe: game.subscribe, view: () => game.get().view }), [game]);
+
   const button = (p: Pick, inside: React.ReactNode, hotkey?: number, faint = false) => (
     <PickButton
       key={JSON.stringify(p)}
@@ -240,7 +265,7 @@ const Board = memo(function Board({ game, role, room, view, rulebook, calls }: P
     const until = view.tools?.items.find((i) => i.id === x.id)?.lockedUntil ?? 0;
     return (
       <>
-        <b>{toolName(x.id)}</b> <span className="cost">{t("match.cost", { cost: x.cost })}</span>
+        <b>{toolName(x.id)}</b> <Cost cost={x.cost} />
         <small className={until > tick ? "" : "effect"}>
           {until > tick ? t("match.locked", { seconds: seconds(until) }) : named(`tool.${x.id}.effect`)}
         </small>
@@ -272,32 +297,32 @@ const Board = memo(function Board({ game, role, room, view, rulebook, calls }: P
 
   return (
     <>
-      <section className="you">
-        <h1>{named(`role.${roleId(role)}`)}</h1>
-        <span className="mode">{t(room.cityMode === CityMode.LIVE ? "mode.live" : "mode.simulated")}</span>
-        <small>{t(breaker ? "goal.breakers" : "goal.keepers", { people: goal.toLocaleString("en") })}</small>
-      </section>
-
-      <ul className={pick ? "city aiming" : "city"} ref={city}>
-        {view.districts?.items.map((d, i) => (
-          <li key={d.id}>
-            <button
-              className={`district ${states[d.state].id}`}
-              data-district={d.id}
-              onFocus={() => { at.current = i; }}
-              onClick={() => { play(pick, d.id); }}
-            >
-              <span>
-                <b>{place(d.id)}</b> <Needs id={d.id} view={view} />
-              </span>
-              <span className="state">
-                <i aria-hidden="true">{states[d.state].shape}</i> {named(`state.${states[d.state].id}`)}
-              </span>
-              <DistrictFacts id={d.id} view={view} seconds={seconds} />
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="stage">
+        <div className="scene">
+          <ul className={pick ? "city aiming" : "city"} ref={city}>
+            {view.districts?.items.map((d, i) => (
+              <li key={d.id}>
+                <button
+                  className={`district ${states[d.state].id}`}
+                  data-district={d.id}
+                  onFocus={() => { at.current = i; }}
+                  onClick={() => { play(pick, d.id); }}
+                >
+                  <span className="art" data-art={d.id} />
+                  <span className="name">
+                    <b>{place(d.id)}</b> <Needs id={d.id} view={view} />
+                  </span>
+                  <span className="state">
+                    <i aria-hidden="true">{states[d.state].shape}</i> {named(`state.${states[d.state].id}`)}
+                  </span>
+                  <DistrictFacts id={d.id} view={view} seconds={seconds} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <CityArt source={source} />
+        </div>
+      </div>
 
       <ul className="feed" aria-label={t("match.heard")}>
         {feed.length === 0 && <li>{t("match.quiet")}</li>}
@@ -343,6 +368,13 @@ const Board = memo(function Board({ game, role, room, view, rulebook, calls }: P
       )}
 
       <section className="hand">
+        <div className="energy">
+          <h1>{named(`role.${roleId(role)}`)}</h1>
+          <p>
+            {t("match.energy", { energy })} <Energy energy={energy} />
+          </p>
+          {view.keeperEnergy !== undefined && <p className="theirs">{t("match.keeper_energy", { energy: view.keeperEnergy })}</p>}
+        </div>
         <h2>{t(breaker ? "match.hand" : role === Role.FIXER ? "match.tools" : "match.suggest")}</h2>
         <div className="picks">
           {breaker
@@ -350,7 +382,7 @@ const Board = memo(function Board({ game, role, room, view, rulebook, calls }: P
                 button(
                   card(c.id),
                   <>
-                    <b>{named(`attack.${c.id}.name`)}</b> <span className="cost">{t("match.cost", { cost: c.cost })}</span>
+                    <b>{named(`attack.${c.id}.name`)}</b> <Cost cost={c.cost} />
                     <small className="card-effect">{named(`attack.${c.id}.effect`)}</small>
                   </>,
                   i + 1,
@@ -407,9 +439,13 @@ function DistrictFacts({ id, view, seconds }: { id: string; view: View; seconds:
   const attacks = view.attacks?.items.filter((a) => a.district === id) ?? [];
   return (
     <>
-      {symptoms.map((s) => (
-        <q key={s.code}>{named(`symptom.${s.code}`)}</q>
-      ))}
+      {symptoms.length > 0 && (
+        <span className="bubbles">
+          {symptoms.map((s) => (
+            <q key={s.code}>{named(`symptom.${s.code}`)}</q>
+          ))}
+        </span>
+      )}
       {reading && (
         <small className={reading.codes.length > 0 ? "clue" : "usual"}>
           {reading.codes.map((c) => named(`reading.${c}`)).join(" · ") || t("match.numbers_fine")}

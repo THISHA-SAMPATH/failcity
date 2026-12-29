@@ -1,124 +1,213 @@
-/* Plain boxes for the first player test. The artwork comes later. */
+/* A coastal city in the evening, cut out of flat paper. Lamp yellow is kept for
+   light in windows, so a dark district cannot be missed. */
 :root {
   color-scheme: dark;
-  --page: #10262c;
-  --box: #1d4650;
-  --line: #5d8f9a;
-  --text: #eef4f1;
+  --evening: #1d4650;
+  --deep: #10262c;
+  --concrete: #2c6470;
+  --behind: #245560;
+  --dark: #17333a;
   --lamp: #ffc44d;
+  --paper: #eef4f1;
+  --worn: #c6d4d0; /* paper that cannot be played now */
   --breaker: #f0567a;
   --keeper: #6fc3f0;
-  font: 16px/1.35 system-ui, sans-serif;
+  /* The same colours, light enough for small words. */
+  --slow-word: #ffd98a;
+  --down-word: #ffa3b8;
+  --team: var(--keeper);
+  --names: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  font: 16px/1.35 "Atkinson Hyperlegible", system-ui, sans-serif;
 }
 * { box-sizing: border-box; margin: 0; }
-body { background: var(--page); color: var(--text); }
-h1 { font-size: 1.4rem; }
-h2 { font-size: 1rem; }
+body { background: var(--evening); color: var(--paper); }
+h1, h2, b, .clock, .people, .cost, .code { font-family: var(--names); font-weight: 700; }
+h1 { font-size: 1.6rem; line-height: 1.1; }
+h2 { font-size: 1.05rem; }
 small { font-size: 0.85rem; display: block; }
 ul { list-style: none; padding: 0; }
-button, input, select { font: inherit; color: inherit; background: var(--box); border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem; min-height: 44px; }
+button, input, select { font: inherit; color: inherit; background: var(--deep); border: 1px solid var(--concrete); border-radius: 4px; padding: 0.5rem; min-height: 44px; }
 button { cursor: pointer; text-align: left; }
-button:disabled, select:disabled { opacity: 0.6; cursor: default; }
-:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
-.main { background: var(--lamp); color: #10262c; font-weight: 700; text-align: center; }
-.banner { background: #5a2333; border: 1px solid var(--breaker); border-radius: 6px; padding: 0.5rem; }
-.code { letter-spacing: 0.15em; text-transform: uppercase; }
+button:disabled, select:disabled { color: #a9bfc1; cursor: default; }
+:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
+.main { background: var(--paper); border-color: var(--paper); color: var(--deep); font-weight: 700; text-align: center; }
+.main:disabled { background: var(--worn); color: #3a5057; }
+.banner { background: var(--deep); border-left: 4px solid var(--breaker); padding: 0.5rem 0.75rem; }
+.code { letter-spacing: 0.12em; text-transform: uppercase; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.fps { position: fixed; right: 0; bottom: 0; z-index: 9; padding: 0.25rem 0.5rem; background: var(--deep); }
 
+/* Pages before and after a match */
 .page { max-width: 46rem; margin: 0 auto; padding: 1rem; display: grid; gap: 0.75rem; }
 .field { display: grid; gap: 0.25rem; }
 .join, .result, .result form { display: grid; gap: 0.75rem; }
-.teams { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
-.team { display: grid; gap: 0.5rem; align-content: start; }
-.keepers h2 { color: var(--keeper); }
-.breakers h2 { color: var(--breaker); }
-.seat[aria-pressed="true"] { outline: 3px solid var(--lamp); }
+.join { margin-top: 0.75rem; }
+.teams { display: grid; gap: 1.25rem 0.75rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+.team { display: grid; gap: 0.5rem; align-content: start; background: var(--deep); padding: 0.75rem; border-top: 4px solid var(--keeper); }
+.team.breakers { border-color: var(--breaker); }
+.seat { background: var(--dark); }
+.seat[aria-pressed="true"] { background: var(--paper); color: var(--deep); }
 .settings { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 0.75rem; }
+fieldset { border: 1px solid var(--concrete); border-radius: 4px; padding: 0.75rem; }
 .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
-.choices label { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 6px; }
-.choices input { min-height: 0; }
+.choices label { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0 0.75rem; background: var(--deep); border-radius: 4px; }
+.choices input { min-height: 0; accent-color: var(--paper); }
 
-.match { max-width: 70rem; margin: 0 auto; padding: 0.5rem; display: grid; gap: 0.5rem; }
-.match header { position: sticky; top: 0; z-index: 2; background: var(--page); display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; padding: 0.25rem 0; font-variant-numeric: tabular-nums; }
-.clock { font-weight: 700; }
-.people progress { display: block; width: 100%; height: 6px; accent-color: var(--lamp); }
-.energy span { margin-left: 0.75rem; }
-.mode { float: right; opacity: 0.85; font-size: 0.85rem; }
-.you h1 { font-size: 1.1rem; display: inline; margin-right: 0.5rem; }
-.you small { display: block; }
-.keepers .you h1 { color: var(--keeper); }
-.breakers .you h1 { color: var(--breaker); }
+/* The sky */
+.sky { position: relative; overflow: hidden; }
+.sky .path { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sky .path path { fill: none; stroke: #4b7a85; stroke-width: 1.5; stroke-dasharray: 1 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.moon { position: absolute; width: 20px; height: 20px; margin: 0 0 -10px -10px; border-radius: 50%; background: #f4e6c0; box-shadow: inset -4px -2px 0 #e2d0a0; }
+.homes { position: absolute; inset: auto 0 0; width: 100%; height: 24px; }
+.home { fill: var(--behind); }
+.lamp { fill: var(--lamp); }
+.off { fill: var(--dark); }
 
-.city { display: grid; gap: 0.35rem; }
-.district { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 0 0.5rem; border-width: 2px; }
-.district > q, .district > small { grid-column: 1 / -1; }
-.district.working .state { color: var(--lamp); }
-.district.slow { background: #17363e; border-style: dashed; }
-.district.down { background: #0a171b; border-color: var(--breaker); }
-.aiming .district { border-color: var(--lamp); }
-.clue { color: #ffe0a0; }
+/* The match */
+.match { position: relative; isolation: isolate; max-width: 74rem; margin: 0 auto; display: grid; }
+.match.breakers { --team: var(--breaker); }
+.match header { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.9rem; font-variant-numeric: tabular-nums; }
+.people { font-size: 1.1rem; }
+.mode, .goal { font-size: 0.85rem; }
+.sound { min-height: 28px; padding: 0.1rem 0.5rem; font-size: 0.8rem; margin-left: auto; }
+.caption { position: absolute; z-index: 3; background: var(--deep); font-size: 0.85rem; padding: 0.15rem 0.5rem; }
+.caption:empty { display: none; }
+
+/* The drawing covers the whole list, so it scrolls along with the rows. */
+.scene, .skyline { position: relative; }
+.art-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+.art-layer canvas { display: block; }
+.city { position: relative; display: grid; }
+.district { width: 100%; display: grid; border: 0; }
+.district .name { min-width: 0; }
+.state i { font-style: normal; }
 .needs { font-size: 0.8rem; }
-.say { min-height: 2.7rem; padding: 0.4rem 0.5rem; border-left: 4px solid var(--lamp); background: #17363e; }
-.choose { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.district.slow .state { color: var(--slow-word); }
+.district.down .state { color: var(--down-word); }
+.aiming .district { outline: 2px dashed var(--team); outline-offset: -2px; }
+.aiming .district:focus-visible { outline: 3px solid var(--paper); }
+.district small { background: var(--deep); padding: 0.1rem 0.35rem; }
+/* What people say. Never what is wrong. */
+.bubbles { position: relative; z-index: 2; display: grid; gap: 0.2rem; }
+.district q { background: var(--paper); color: var(--deep); border-radius: 8px; padding: 0.15rem 0.5rem; quotes: none; }
+
+.feed, .say, .hand, .talk { background: var(--deep); }
+.feed { overflow: hidden; }
+.feed li:first-child { font-weight: 700; }
+.say { border-left: 4px solid var(--team); }
+.choose { display: flex; flex-wrap: wrap; gap: 0.35rem; background: var(--deep); }
 .choose p { width: 100%; }
+.choose button { background: var(--dark); }
 
-.picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; margin-top: 0.25rem; }
+.energy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.9rem; font-size: 0.9rem; }
+.energy h1 { font-size: 1.1rem; color: var(--team); }
+.pips { display: inline-flex; gap: 2px; margin-left: 0.3rem; }
+.pips i { width: 9px; height: 12px; border: 1.5px solid var(--team); border-radius: 2px; }
+.pips .full { background: var(--team); }
+
+.picks { display: grid; gap: 0.35rem; }
 /* A finger that starts on a card moves the card, not the page. */
-.pick { touch-action: none; user-select: none; position: relative; padding: 0.4rem; }
-.pick[aria-pressed="true"] { outline: 3px solid var(--lamp); }
-.pick.faint { opacity: 0.65; }
-.pick.dragging { z-index: 3; opacity: 0.85; pointer-events: none; }
-.pick.waiting { border: 1px dashed var(--line); border-radius: 6px; }
-.cost { font-size: 0.85rem; white-space: nowrap; }
+.pick { touch-action: none; user-select: none; position: relative; background: var(--paper); border-color: var(--paper); color: var(--deep); padding: 0.4rem 1.7rem 0.4rem 0.5rem; align-content: start; }
+.pick b { line-height: 1.1; display: inline-block; }
+.pick[aria-pressed="true"] { outline: 4px solid var(--team); }
+.pick.faint, .pick:disabled { background: var(--worn); border-color: var(--worn); color: #2b444b; }
+.pick.dragging { z-index: 3; opacity: 0.9; pointer-events: none; }
+.pick.waiting { background: none; border: 1px dashed var(--concrete); border-radius: 4px; color: var(--paper); padding-right: 0.5rem; }
+.pick .cost { position: absolute; top: 4px; right: 4px; min-width: 1.35rem; line-height: 1.35rem; font-size: 0.8rem; text-align: center; border-radius: 50%; background: var(--deep); color: var(--paper); }
+.calls .pick { background: var(--dark); border-color: var(--concrete); color: var(--paper); padding-right: 0.5rem; }
+.calls .pick:disabled { color: #a9bfc1; }
 kbd, .keys { display: none; }
-.talk { display: grid; gap: 0.35rem; align-content: start; }
-.feed { padding: 0.25rem 0.5rem; background: #17363e; border-radius: 6px; overflow: hidden; }
-.feed li:first-child { font-weight: 700; color: #ffe0a0; }
 
-/* On a phone the tools stay where they are and only the city scrolls, so
-   nothing moves under a finger when a new clue appears. */
+/* On a phone the skyline becomes a list with the same lights. Only the list
+   scrolls, so nothing moves under a finger when a new clue appears. */
 @media (max-width: 47.99rem) {
-  .match { height: max(100dvh, 36rem); grid-template-rows: auto auto minmax(0, 1fr) auto auto; grid-auto-rows: auto; }
-  .city { overflow-y: auto; align-content: start; }
-  .feed { height: 4.7rem; }
+  .match { height: max(100dvh, 36rem); padding: 0.25rem 0 0; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; }
+  .match header { padding: 0 0.5rem; }
+  .match .sky { flex: 1 0 60%; height: 24px; margin: 0.5rem 1rem 0; overflow: visible; }
+  .moon { width: 16px; height: 16px; margin: 0 0 -8px -8px; }
+  .sound { order: 1; align-self: center; }
+  .match header p { order: 2; }
+  .match .homes { height: 12px; }
+  .goal { display: none; }
+  /* Beside the sound button, which must stay in reach when it is noisy. */
+  .caption { top: 0; left: 0.5rem; right: 6.4rem; }
+  .stage { overflow-y: auto; margin: 0.25rem 0.5rem; }
+  .city { gap: 0.25rem; align-content: start; }
+  .district { grid-template-columns: minmax(0, 1fr) auto; padding: 0 0.5rem; min-height: 40px; gap: 0 0.5rem; background: var(--concrete); line-height: 1.2; }
+  .district.down { background: var(--dark); }
+  .district .art { grid-area: 1 / 2 / 3 / 3; width: 92px; height: 32px; }
+  .district .name { grid-area: 1 / 1; }
+  .district .state { grid-area: 2 / 1; font-size: 0.85rem; }
+  .bubbles, .district small { grid-column: 1 / -1; font-size: 0.85rem; margin: 0 0 0.1rem; }
+  .district q { padding: 0.1rem 0.5rem; }
+  [data-plain] .art { display: none; }
+  .feed { height: 4rem; padding: 0.2rem 0.5rem; font-size: 0.9rem; }
   .feed li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .say { height: 3.7rem; overflow-y: auto; font-size: 0.85rem; padding-block: 0.2rem; }
+  .say { height: 3.2rem; overflow-y: auto; font-size: 0.85rem; padding: 0.2rem 0.5rem; }
   /* No news is left out, so trouble anywhere fits on the screen. */
   .match h2, .effect, .usual { display: none; }
-  .district q { font-size: 0.9rem; }
-  .pick { min-height: 44px; }
-  .hand .picks { margin: 0; }
-  .calls { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); }
+  .hand, .talk { padding: 0.25rem 0.5rem; }
+  .hand .picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .calls { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); font-size: 0.85rem; }
   .breakers .hand .picks { min-height: 9.5rem; }
-  .district { padding: 0.2rem 0.5rem; min-height: 40px; }
   /* Laid over the cards. In the flow it would push the city away. */
-  .choose { position: fixed; inset: auto 0 0; z-index: 4; max-height: 80dvh; overflow-y: auto; padding: 0.5rem; background: var(--page); border-top: 2px solid var(--lamp); }
+  .choose { position: fixed; inset: auto 0 0; z-index: 4; max-height: 80dvh; overflow-y: auto; padding: 0.5rem; border-top: 2px solid var(--team); }
   .choose button { flex: 1 1 100%; font-size: 0.9rem; padding: 0.3rem 0.5rem; }
 }
 
 /* Browser bars leave little height on many phones. All five districts should
    still fit. What a card does appears when it is picked. */
 @media (max-width: 47.99rem) and (max-height: 46rem) {
-  .match { gap: 0.3rem; padding-block: 0.25rem; }
-  .you small, .card-effect { display: none; }
-  .city { gap: 0.2rem; }
-  .district { min-height: 36px; padding-block: 0.1rem; }
-  .feed { height: 3.3rem; padding-block: 0.1rem; font-size: 0.9rem; }
-  .say { height: 2.7rem; }
+  .card-effect { display: none; }
+  .match .sky { height: 20px; }
+  .city { gap: 0.15rem; }
+  .district { min-height: 37px; }
+  .sound { min-height: 24px; padding-block: 0; }
+  .feed { height: 1.5rem; padding-block: 0.1rem; }
+  .say { height: 2.6rem; }
   .hand .picks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .breakers .hand .picks { min-height: 0; }
-  .pick { padding: 0.2rem 0.35rem; font-size: 0.85rem; }
+  .choose button { flex-basis: 45%; }
+  .hand .picks { grid-auto-rows: 44px; gap: 0.25rem; }
+  .pick { padding: 0.1rem 1.6rem 0.1rem 0.35rem; font-size: 0.85rem; }
+  .pick small { font-size: 0.75rem; line-height: 1; margin-right: -1.5rem; }
 }
 
 @media (hover: hover) and (min-width: 48rem) {
-  kbd { display: inline-block; min-width: 1.4em; margin-right: 0.3em; text-align: center; border: 1px solid var(--line); border-radius: 4px; }
-  .keys { display: block; margin-top: 0.35rem; }
+  kbd { display: inline-block; min-width: 1.4em; margin-right: 0.3em; text-align: center; border: 1px solid currentcolor; border-radius: 3px; font: 0.75rem var(--names); }
+  .keys { display: block; margin-top: 0.5rem; }
 }
 @media (min-width: 48rem) {
-  .match { grid-template-columns: 3fr 2fr; }
-  .match header, .you, .city, .feed, .say, .choose { grid-column: 1 / -1; }
-  .city { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .match { min-height: 100vh; grid-template: auto auto auto 1fr / 3fr 2fr; }
+  .match header, .stage, .choose { grid-column: 1 / -1; }
+  .match header { padding: 0.75rem 1rem 0; }
+  /* The sky reaches down behind the buildings. */
+  .match .sky { position: absolute; z-index: -1; inset: 3.4rem 12% auto; height: 15.9rem; overflow: visible; }
+  .match .homes { inset: auto -16% 0; width: 132%; height: 72px; }
+  .moon { width: 34px; height: 34px; margin: 0 0 -17px -17px; }
+  .caption { top: 3rem; left: 1rem; }
+  .city { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 5rem 1rem 0.5rem; gap: 0.5rem; }
   .city li { display: grid; }
-  .district { grid-template-columns: 1fr; align-content: start; min-height: 9rem; }
-  .picks { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+  .district { position: relative; background: none; align-content: start; text-align: center; gap: 0.15rem; padding: 0.25rem; }
+  .district .art { height: 11rem; }
+  .district .name { font-size: 1.05rem; }
+  .needs { display: block; }
+  /* They stand on the roof and grow upwards, so two never cover each other. */
+  .bubbles { position: absolute; inset: auto 0 calc(100% - 2.4rem); }
+  .district q { font-size: 0.9rem; line-height: 1.15; padding: 0.3rem 0.6rem; }
+  .bubbles::after { content: ""; position: absolute; left: 50%; top: 100%; border: 7px solid transparent; border-top-color: var(--paper); }
+  [data-plain] .art { height: 4rem; }
+  .feed, .say { padding: 0.6rem 1rem; }
+  .feed { min-height: 4.6rem; }
+  .say { grid-column: 2; grid-row: 3; }
+  .hand, .talk { padding: 0.5rem 1rem 1rem; }
+  .hand .picks { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); margin-top: 0.35rem; }
+  .choose { padding: 0.75rem 1rem; }
 }
+
+/* The city on the first page */
+.skyline { overflow: hidden; height: 13rem; }
+.skyline .sky { position: absolute; inset: 1.5rem 8% 0; overflow: visible; }
+.skyline .homes { inset: auto -12% 0; width: 124%; height: 60px; }
+.skyline .city { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem; padding: 0; position: absolute; inset: auto 0 0; }
+.skyline .art { height: 8.5rem; }

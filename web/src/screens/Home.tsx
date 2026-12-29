@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
 
 import type { Game, GameState } from "../game/game";
 import { CityArt } from "../city/CityArt";
@@ -14,10 +14,25 @@ const evening = create(DistrictsSchema, {
 });
 const picture = { subscribe: () => () => undefined, view: () => ({ tick: 0, districts: evening }) };
 
+type City = ComponentType<{ onClose: () => void; onFail: () => void }>;
+
 export function Home({ game, state }: { game: Game; state: GameState }) {
+  const [explore, setExplore] = useState<{ City?: City; say: "" | "explore.loading" | "explore.failed" }>({ say: "" });
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const busy = state.link !== "off";
+  // The 3D part is bigger than the rest of the game, so only those who want to
+  // walk through the city load it.
+  const open = () => {
+    setExplore({ say: "explore.loading" });
+    import("../explore/Explore").then(
+      ({ Explore }) => { setExplore({ City: Explore, say: "" }); },
+      () => { setExplore({ say: "explore.failed" }); },
+    );
+  };
+  if (explore.City) {
+    return <explore.City onClose={() => { setExplore({ say: "" }); }} onFail={() => { setExplore({ say: "explore.failed" }); }} />;
+  }
   return (
     <main className="page">
       <div className="stage skyline" aria-hidden="true">
@@ -31,7 +46,13 @@ export function Home({ game, state }: { game: Game; state: GameState }) {
       </div>
       <h1 className="logo">{t("app.title")}</h1>
       <p>{t("app.tagline")}</p>
-      <Guide />
+      <div className="doors">
+        <button disabled={explore.say === "explore.loading"} onClick={open}>
+          {t("explore.open")}
+        </button>
+        <Guide />
+      </div>
+      <p role="status">{explore.say && t(explore.say)}</p>
       {state.notice && (
         <p className="banner" role="alert">
           {named(state.notice)}

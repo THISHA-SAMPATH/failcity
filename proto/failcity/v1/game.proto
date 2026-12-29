@@ -1,0 +1,344 @@
+syntax = "proto3";
+
+package failcity.v1;
+
+option go_package = "failcity/server/internal/failcityv1;failcityv1";
+
+// Ids and codes, such as "slow-road" or "not-in-hand", are the ones used in
+// rules/cards.yaml and locales/. The server compares them with that list.
+
+// ClientMessage is everything a browser can ask for.
+message ClientMessage {
+  // Starts at 1 and rises by one with each new request. A request is sent
+  // again with the same id until it is answered, and still counts once.
+  uint64 id = 1;
+  oneof body {
+    CreateRoom create_room = 2;
+    JoinRoom join_room = 3;
+    Resume resume = 4;
+    PickSeat pick_seat = 5;
+    Settings settings = 6;
+    Start start = 7;
+    Leave leave = 8;
+    Act act = 9;
+    Say say = 10;
+    // These two need no id and get no answer.
+    NeedPicture need_picture = 11;
+    StillHere still_here = 12;
+  }
+}
+
+message CreateRoom {
+  string nickname = 1;
+}
+
+message JoinRoom {
+  string code = 1;
+  string nickname = 2;
+}
+
+// Resume takes back a seat after the connection broke.
+message Resume {
+  string code = 1;
+  string token = 2;
+}
+
+message PickSeat {
+  Role role = 1;
+}
+
+// Settings can be changed only by the host, before the match.
+message Settings {
+  bool beginner = 1;
+  string bot_level = 2;
+}
+
+message Start {}
+
+message Leave {}
+
+message Act {
+  ActKind kind = 1;
+  string item = 2;
+  string district = 3;
+  // The other end, for cards that hit a link.
+  string need = 4;
+}
+
+// Say is a quick call to the player's own team. There is no free text.
+message Say {
+  CallKind kind = 1;
+  string district = 2;
+  string tool = 3;
+}
+
+// NeedPicture is sent when an update number was skipped.
+message NeedPicture {}
+
+// StillHere is sent every second, so a quiet player is not taken for a broken
+// connection.
+message StillHere {
+  // The last update number the browser has read. Without it the server cannot
+  // tell how much is still on its way.
+  uint64 number = 1;
+}
+
+message ServerMessage {
+  oneof body {
+    Welcome welcome = 1;
+    Update update = 2;
+    Pulse pulse = 3;
+    // Used only before the player has a place in a room.
+    Answer answer = 4;
+    Goodbye goodbye = 5;
+  }
+}
+
+message Welcome {
+  string code = 1;
+  // Proves who the player is after a reconnect. Keep it secret.
+  string token = 2;
+  // The highest request id already used, so a reloaded page can carry on.
+  uint64 last_id = 3;
+  Rulebook rulebook = 4;
+}
+
+// Update is numbered for each player separately. A full one replaces all that
+// the browser knows. Any other one holds only what changed since the number
+// before it, and its answers and calls are new ones to add.
+message Update {
+  uint64 number = 1;
+  bool full = 2;
+  Room room = 3;
+  View view = 4;
+  repeated Answer answers = 5;
+  repeated HeardCall calls = 6;
+}
+
+// Pulse repeats the last update number when there is nothing to say, so that a
+// lost last update is noticed.
+message Pulse {
+  uint64 number = 1;
+}
+
+message Answer {
+  uint64 id = 1;
+  // Empty when the request was accepted.
+  string reason = 2;
+}
+
+message Goodbye {
+  string reason = 1;
+}
+
+message HeardCall {
+  uint32 tick = 1;
+  Role from = 2;
+  CallKind kind = 3;
+  string district = 4;
+  string tool = 5;
+}
+
+// Room is what everybody in a room may know about it.
+message Room {
+  Phase phase = 1;
+  CityMode city_mode = 2;
+  bool beginner = 3;
+  string bot_level = 4;
+  repeated Seat seats = 5;
+  // Nicknames of players without a seat.
+  repeated string standing = 6;
+  string host = 7;
+  // The receiver's own nickname.
+  string you = 8;
+}
+
+message Seat {
+  Role role = 1;
+  // Empty when no player has the seat.
+  string nickname = 2;
+  // True while a bot plays the seat.
+  bool bot = 3;
+}
+
+// View is what one role may see. In a full update, a missing field is one that
+// the role may not see. In a change, a missing field is one that stayed the
+// same. Lists are wrapped so that an empty one can be told from a missing one.
+message View {
+  optional uint32 tick = 1;
+  optional uint32 end_tick = 2;
+  optional uint32 people = 3;
+  optional uint32 energy = 4;
+  Districts districts = 5;
+  optional string outcome = 6;
+  Symptoms symptoms = 7;
+  Readings readings = 8;
+  Logs logs = 9;
+  Tools tools = 10;
+  Results results = 11;
+  Links links = 12;
+  Hand hand = 13;
+  Attacks attacks = 14;
+  optional uint32 keeper_energy = 15;
+  optional uint32 fakes_left = 16;
+}
+
+message Districts {
+  repeated District items = 1;
+}
+
+message District {
+  string id = 1;
+  State state = 2;
+}
+
+message Symptoms {
+  repeated Symptom items = 1;
+}
+
+message Symptom {
+  string district = 1;
+  string code = 2;
+}
+
+message Readings {
+  repeated Reading items = 1;
+}
+
+message Reading {
+  string district = 1;
+  repeated string codes = 2;
+}
+
+message Logs {
+  repeated OpenLog items = 1;
+}
+
+message OpenLog {
+  string district = 1;
+  repeated string codes = 2;
+  uint32 open_until = 3;
+}
+
+message Tools {
+  repeated Tool items = 1;
+}
+
+message Tool {
+  string id = 1;
+  uint32 cost = 2;
+  // The tick at which it can be used again, or zero.
+  uint32 locked_until = 3;
+}
+
+// Results holds the latest uses of tools, oldest first.
+message Results {
+  repeated ToolResult items = 1;
+}
+
+message ToolResult {
+  uint32 tick = 1;
+  string tool = 2;
+  string district = 3;
+  string result = 4;
+}
+
+message Links {
+  repeated Link items = 1;
+}
+
+message Link {
+  string district = 1;
+  string need = 2;
+}
+
+message Hand {
+  repeated Card items = 1;
+  // The ticks at which the missing cards arrive.
+  repeated uint32 next_card_ticks = 2;
+}
+
+message Card {
+  string id = 1;
+  uint32 cost = 2;
+}
+
+message Attacks {
+  repeated Attack items = 1;
+}
+
+message Attack {
+  string id = 1;
+  string district = 2;
+  string need = 3;
+}
+
+// Rulebook is what every player may read before a match.
+message Rulebook {
+  uint32 ticks_per_second = 1;
+  repeated string districts = 2;
+  repeated RulebookAttack attacks = 3;
+  repeated RulebookTool tools = 4;
+  repeated string bot_levels = 5;
+}
+
+message RulebookAttack {
+  string id = 1;
+  uint32 cost = 2;
+  bool on_link = 3;
+  repeated string fixed_by = 4;
+  string symptom = 5;
+  repeated string readings = 6;
+  repeated string logs = 7;
+}
+
+message RulebookTool {
+  string id = 1;
+  uint32 cost = 2;
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_WATCHER = 1;
+  ROLE_DETECTIVE = 2;
+  ROLE_FIXER = 3;
+  ROLE_PLANNER = 4;
+  ROLE_TRICKSTER = 5;
+  ROLE_TIMER = 6;
+}
+
+enum State {
+  STATE_UNSPECIFIED = 0;
+  STATE_WORKING = 1;
+  STATE_SLOW = 2;
+  STATE_DOWN = 3;
+}
+
+enum ActKind {
+  ACT_KIND_UNSPECIFIED = 0;
+  ACT_KIND_PLAY_CARD = 1;
+  ACT_KIND_USE_TOOL = 2;
+  ACT_KIND_FAKE_SYMPTOM = 3;
+}
+
+enum CallKind {
+  CALL_KIND_UNSPECIFIED = 0;
+  CALL_KIND_USE_TOOL = 1;
+  CALL_KIND_LOOK_AT = 2;
+  CALL_KIND_FALSE_ALARM = 3;
+  CALL_KIND_DIDNT_HELP = 4;
+  CALL_KIND_STRIKE = 5;
+}
+
+enum Phase {
+  PHASE_UNSPECIFIED = 0;
+  PHASE_LOBBY = 1;
+  PHASE_PLAYING = 2;
+  PHASE_OVER = 3;
+}
+
+enum CityMode {
+  CITY_MODE_UNSPECIFIED = 0;
+  CITY_MODE_SIMULATED = 1;
+  CITY_MODE_LIVE = 2;
+}

@@ -74,8 +74,11 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 - The city to explore is a part of its own, without a server or a match. `three` draws it and replaces PixiJS, because one can turn the city, come closer and go inside. `@types/three` is for development only.
 - Only players who open it load the 3D part. It is bigger than the rest of the website.
 - Its streets and its railway treat all districts alike, and a district that fails there takes no other one down. Otherwise it would show who needs whom.
-- Traffic stops after 30 seconds without a touch, in a hidden tab and with reduced motion. A phone with slow graphics gets fewer dots.
-- The guide tells what each card and tool does, but not which belong together or which district needs which. Its numbers are read from `rules/cards.yaml` when the website is built, and nothing else from that file goes into the page.
+- City Rescue is a small game for one player in that city. It has its own rules in the browser, because it has no other player to be fair to. It never touches a match, and its stars stay on the device.
+- City Rescue tells which tool helped, after the player found it. That teaches the clues for the real match. Faults on a road and Fog are left out, because a road tells who needs whom.
+- Each repair is one drag. A button does the same, for whoever cannot drag.
+- Traffic stops after 30 seconds without a touch, in a hidden tab and with reduced motion. During a rescue it goes on. A phone with slow graphics gets fewer dots.
+- The guide tells what each card and tool does, but not which belong together or which district needs which. Its numbers are read from `rules/cards.yaml` when the website is built. Besides them only the faults of City Rescue go into the page, never which district needs which.
 - The seat's token is kept in the tab, so a reload returns to the match.
 - `jsdom` and `@testing-library/react`, with the `@testing-library/dom` it needs, replace a fake browser of our own. They are for tests only.
 

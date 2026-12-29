@@ -16,6 +16,7 @@ import {
 } from "../gen/failcity/v1/game_pb";
 import type { Soundscape } from "../sound/soundscape";
 import { named, t } from "../text";
+import { Help } from "./Guide";
 import { PickButton } from "./PickButton";
 import { Sky } from "./Sky";
 import { Caption, SoundButton } from "./Sounds";
@@ -82,6 +83,7 @@ function Top({ view, rulebook, room, role, sound }: Props) {
       <p className="people">{t("match.people", { people: people.toLocaleString("en") })}</p>
       <p className="goal">{t(isBreaker(role) ? "goal.breakers" : "goal.keepers", { people: goal.toLocaleString("en") })}</p>
       <p className="mode">{t(room.cityMode === CityMode.LIVE ? "mode.live" : "mode.simulated")}</p>
+      <Help role={role} />
       <SoundButton sound={sound} />
       <Caption sound={sound} />
     </header>
@@ -213,6 +215,8 @@ const Board = memo(function Board({ game, role, view, rulebook, calls }: Props) 
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    // An open window has its own use for the arrows and Escape.
+    if (document.querySelector("dialog[open]")) return;
     const p = numbered[Number(e.key) - 1];
     if (p) {
       choose(p);

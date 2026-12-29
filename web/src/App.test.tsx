@@ -14,7 +14,7 @@ const rulebook = create(RulebookSchema, {
   districts,
   attacks: [
     { id: "slow-road", cost: 3, onLink: true, symptom: "slow-but-healthy" },
-    { id: "rush-hour", cost: 4, symptom: "queue-growing" },
+    { id: "rush-hour", cost: 4, symptom: "queue-growing", fixedBy: ["add-servers"] },
   ],
   tools: ["look-closer", "restart", "add-servers", "roll-back", "circuit-breaker", "queue-limit", "reroute", "renew-badge"].map((id) => ({ id, cost: 2 })),
   botLevels: ["easy", "normal", "hard"],
@@ -50,6 +50,8 @@ class FakeGame {
 let game: FakeGame;
 beforeEach(() => {
   game = new FakeGame();
+  // jsdom has dialogs, but cannot open them.
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
 });
 afterEach(cleanup);
 
@@ -90,6 +92,54 @@ test("home needs a nickname, and a whole code to join", () => {
   expect(game.created).toEqual(["Asha", "ABCDEF Asha"]);
   game.show({ notice: "refused.no-such-room" });
   expect(screen.getByRole("alert").textContent).toBe(en["refused.no-such-room"]);
+});
+
+test("the guide explains the game before a match, and keeps its secrets", () => {
+  open();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  press(/^How to play/);
+  const guide = screen.getByRole("dialog");
+  const words = guide.textContent;
+  for (const part of ["10 minutes", "5,000", en["job.watcher"], en["job.timer"], en["tool.restart.real_name"], en["attack.echo.effect"]]) {
+    expect(words).toContain(part);
+  }
+  const row = (id: "tool.reroute.name" | "attack.cut-the-cable.name") => within(guide).getByText(en[id]).closest("li")?.textContent;
+  expect(row("tool.reroute.name")).toContain("costs 3");
+  expect(row("attack.cut-the-cable.name")).toContain("costs 5");
+  // Which clue belongs to which attack is for the players to find out.
+  for (const [key, text] of Object.entries(en)) {
+    if (/^(symptom|reading|log)\./.test(key)) expect(words).not.toContain(text);
+  }
+  expect(words).not.toMatch(/needs (Power|Water|Exchange)/);
+  // A card may not name the tool that ends it, nor the other way round.
+  const names = (kind: string) => Object.entries(en).filter(([k]) => k.startsWith(`${kind}.`) && k.endsWith(".name")).map(([, v]) => v);
+  for (const li of guide.querySelectorAll("li[data-item]")) {
+    const kind = li.getAttribute("data-item") ?? "";
+    for (const other of names(kind === "tool" ? "attack" : "tool")) expect(li.textContent).not.toContain(other);
+  }
+  fireEvent.click(within(guide).getByRole("button", { name: en["guide.close"] }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("the guide can be read in the room, and makes way for the match", () => {
+  game.state = { ...game.state, link: "on", code: "ABCDEF", rulebook, room: room(Role.WATCHER, Phase.LOBBY) };
+  open();
+  press(/^How to play/);
+  expect(screen.getByRole("dialog").textContent).toContain(en["job.fixer"]);
+  game.show({ room: room(Role.WATCHER), view: create(ViewSchema, common as MessageInitShape<typeof ViewSchema>) });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("in a match the help is about the player's own role, and keys leave the cards alone", () => {
+  play(Role.TIMER, { hand: { items: [{ id: "rush-hour", cost: 4 }] }, attacks: {} });
+  press(/^Help/);
+  const help = screen.getByRole("dialog");
+  expect(help.textContent).toContain(en["job.timer"]);
+  expect(help.textContent).toContain(en["tip.timer"]);
+  expect(help.textContent).not.toContain(en["job.watcher"]);
+  expect(fireEvent.keyDown(window, { key: "1" })).toBe(true);
+  expect(fireEvent.keyDown(window, { key: "Escape" })).toBe(true); // the dialog's own key
+  expect(screen.getByRole("button", { name: /Rush hour/, hidden: true }).getAttribute("aria-pressed")).toBe("false");
 });
 
 test("the lobby lets the host choose and start, and a guest only sit down", async () => {

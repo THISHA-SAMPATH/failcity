@@ -1,8 +1,39 @@
+import { readFileSync } from "node:fs";
+
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+import type { Cards } from "./src/cards";
+
+// The guide tells the real numbers. Only these go into the website, because the
+// file also holds which district needs which, and most players may not know it.
+function guideNumbers(): Cards {
+  const [numbers = "", rest = ""] = readFileSync(new URL("../rules/cards.yaml", import.meta.url), "utf8").split("\nattacks:");
+  const [attacks = "", tools = ""] = rest.split("\ntools:");
+  const find = (name: string) => {
+    const found = new RegExp(`[{ ]${name}: (\\d+)`).exec(numbers)?.[1];
+    if (!found) throw new Error(`rules/cards.yaml has no ${name}`);
+    return Number(found);
+  };
+  const list = (text: string) => {
+    const items = [...text.matchAll(/^ +- \{id: ([a-z-]+), cost: (\d+)/gm)].map(([, id = "", cost]) => ({ id, cost: Number(cost) }));
+    if (items.length === 0 || items.length !== text.match(/^ +- /gm)?.length) throw new Error("rules/cards.yaml has an item without a cost");
+    return items;
+  };
+  return {
+    attacks: list(attacks),
+    tools: list(tools),
+    minutes: find("seconds") / 60,
+    start: find("start_population"),
+    energySeconds: find("seconds_per_point"),
+    energyMax: find("max"),
+    lockSeconds: find("wrong_tool_lock_seconds"),
+  };
+}
+
 export default defineConfig({
   plugins: [react()],
+  define: { __CARDS__: JSON.stringify(guideNumbers()) },
   server: {
     host: "127.0.0.1",
     // locales/ sits beside web/ because the servers will read it too.

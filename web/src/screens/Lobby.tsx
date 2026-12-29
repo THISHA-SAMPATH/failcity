@@ -4,6 +4,7 @@ import type { Game, Request } from "../game/game";
 import { isBreaker, myRole, roleId } from "../game/roles";
 import { Role, type Room, type Rulebook, type Seat } from "../gen/failcity/v1/game_pb";
 import { named, t } from "../text";
+import { Guide } from "./Guide";
 
 export function Lobby({ game, room, code, rulebook }: { game: Game; room: Room; code: string; rulebook: Rulebook }) {
   const [no, setNo] = useState("");
@@ -46,6 +47,7 @@ export function Lobby({ game, room, code, rulebook }: { game: Game; room: Room; 
         <strong className="code">{code}</strong>
       </h1>
       <p>{t("room.share")}</p>
+      <Guide />
       <div className="teams">
         {team(false)}
         {team(true)}

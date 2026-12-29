@@ -5,6 +5,7 @@ import type { Game, GameState } from "../game/game";
 import { CityArt } from "../city/CityArt";
 import { DistrictsSchema, State } from "../gen/failcity/v1/game_pb";
 import { named, t } from "../text";
+import { Guide } from "./Guide";
 import { Sky } from "./Sky";
 
 // A quiet evening, before anything fails.
@@ -28,8 +29,9 @@ export function Home({ game, state }: { game: Game; state: GameState }) {
         </div>
         <CityArt source={picture} />
       </div>
-      <h1>{t("app.title")}</h1>
+      <h1 className="logo">{t("app.title")}</h1>
       <p>{t("app.tagline")}</p>
+      <Guide />
       {state.notice && (
         <p className="banner" role="alert">
           {named(state.notice)}

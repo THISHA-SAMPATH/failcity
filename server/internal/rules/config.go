@@ -27,22 +27,23 @@ type Config struct {
 	// Beginner slows energy for both teams.
 	Beginner bool
 
-	matchTicks    int
-	startPeople   int
-	winBelow      int
-	recovery      int
-	energyStart   int
-	energyMax     int
-	energyTicks   int
-	beginnerTicks int
-	lockTicks     int
-	chainWindow   int
-	chainExtra    int
-	handSize      int
-	refillTicks   int
-	logTicks      int
-	fakeUses      int
-	fakeTicks     int
+	ticksPerSecond int
+	matchTicks     int
+	startPeople    int
+	winBelow       int
+	recovery       int
+	energyStart    int
+	energyMax      int
+	energyTicks    int
+	beginnerTicks  int
+	lockTicks      int
+	chainWindow    int
+	chainExtra     int
+	handSize       int
+	refillTicks    int
+	logTicks       int
+	fakeUses       int
+	fakeTicks      int
 
 	districts         []district
 	attacks           []attackCard
@@ -273,6 +274,7 @@ func (c *checker) numbers(f *cardFile) {
 func (c *checker) build(f *cardFile) Config {
 	tps := f.Match.TicksPerSecond
 	cfg := Config{
+		ticksPerSecond:    tps,
 		matchTicks:        f.Match.Seconds * tps,
 		startPeople:       f.Match.StartPopulation * thousand,
 		winBelow:          f.Match.BreakersWinBelow * thousand,

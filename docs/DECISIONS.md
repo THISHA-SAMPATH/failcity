@@ -48,10 +48,32 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 
 - `go.yaml.in/yaml/v3` reads the card file, because Go has no YAML parser of its own.
 - People are counted in whole thousandths, because floats could differ between machines.
+- The gateway holds connections and limits. The match server holds rooms and decides what each player may see, so the gateway never has a whole match. They talk over the same messages as the browser.
+- `github.com/coder/websocket` replaces writing the WebSocket protocol by hand. Go has none of its own.
+- One goroutine owns each room. A match that falls more than 2 s behind goes on from where it was, because nobody could act meanwhile.
+- People's commands and quick calls, and what the bots do, are saved before anyone sees them. What bots say is not saved.
+- **The match log is in memory for now. If the match server stops, its matches are lost.** Permanent storage comes with the event log.
+
+**Seats**
+- A bot plays from the moment a player drops. The player can return for 60 s. After that the bot keeps the seat to the end.
+- Nobody can join a running match, or a player could leave and come back on the other team.
+- The room code only opens the lobby. A secret token takes a seat back, and the newest connection wins.
+
+**Limits**
+- From one browser: 4 KB a message, and 5 messages a second with bursts of 10. Faster ones are read later, not refused. It is let go after 15 s of silence.
+- From one address: 5 open rooms, 20 wrong codes a minute and 100 connections. Joining is not limited, because a campus can share one address.
+- On one server: 200 rooms and 2,000 connections. A lobby closes after 10 minutes without activity, and a finished room after 2.
 
 ## Website
 
 ## Messages
+
+- `proto/failcity/v1/game.proto` defines them. `google.golang.org/protobuf` and `@bufbuild/protobuf` replace encoding code written by hand. Generated files are committed, and CI checks that they are current.
+- Updates are numbered for each player, because a shared number would show that somebody else did something.
+- An update gets its number when it is sent. A slow browser skips old views without a gap, but every answer and call waits for it. With more than 64 waiting it is cut off and gets a full picture when it returns.
+- The browser says every second what it has read. With 30 updates unread, new views wait, because the network would store them and deliver them old.
+- A request keeps its id until it is answered. The server remembers the last 64 answers for each player.
+- Times are sent as the tick they end at, so that they do not change ten times a second.
 
 ## Data
 

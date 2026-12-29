@@ -4,7 +4,7 @@ import { districts } from "../city/buildings";
 
 export const coast = 72;
 export const plotSize = 26;
-const away = 42; // from the middle of the city to the middle of a district
+export const away = 42; // from the middle of the city to the middle of a district
 
 export interface Place {
   id: string;
@@ -68,6 +68,9 @@ export interface Thing {
   d: number;
   h: number;
 }
+
+/** The thing in each room that shows its numbers. */
+export const monitors: Record<string, string> = { power: "panel", exchange: "board", water: "pumps", hospital: "monitor", metro: "signals" };
 
 const servers: Thing = { id: "servers", x: -5, z: -5, w: 9, d: 2, h: 4.2 };
 

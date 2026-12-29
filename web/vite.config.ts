@@ -4,12 +4,14 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 import type { Cards } from "./src/cards";
+import type { Case } from "./src/explore/cases";
 
-// The guide tells the real numbers. Only these go into the website, because the
-// file also holds which district needs which, and most players may not know it.
+// The guide tells the real numbers. Never put the whole file into the website: it
+// also holds which district needs which, and most players may not know it.
+const [numbers = "", rest = ""] = readFileSync(new URL("../rules/cards.yaml", import.meta.url), "utf8").split("\nattacks:");
+const [attacks = "", tools = ""] = rest.split("\ntools:");
+
 function guideNumbers(): Cards {
-  const [numbers = "", rest = ""] = readFileSync(new URL("../rules/cards.yaml", import.meta.url), "utf8").split("\nattacks:");
-  const [attacks = "", tools = ""] = rest.split("\ntools:");
   const find = (name: string) => {
     const found = new RegExp(`[{ ]${name}: (\\d+)`).exec(numbers)?.[1];
     if (!found) throw new Error(`rules/cards.yaml has no ${name}`);
@@ -31,9 +33,20 @@ function guideNumbers(): Cards {
   };
 }
 
+// The faults for City Rescue. Those on a road stay away, because a road tells
+// who needs whom, and so does Fog, which only looking can end.
+function rescueCases(): Case[] {
+  const lines = attacks.split("\n").filter((l) => l.includes("target: district") && !l.includes("hides_readings"));
+  return lines.map((line) => {
+    const one = (name: string) => new RegExp(`[{ ]${name}: ([a-z-]+)`).exec(line)?.[1] ?? "";
+    const many = (name: string) => new RegExp(` ${name}: \\[([a-z, -]*)\\]`).exec(line)?.[1]?.split(", ") ?? [];
+    return { attack: one("id"), tools: many("fixed_by"), symptom: one("symptom"), readings: many("readings"), logs: many("logs") };
+  });
+}
+
 export default defineConfig({
   plugins: [react()],
-  define: { __CARDS__: JSON.stringify(guideNumbers()) },
+  define: { __CARDS__: JSON.stringify(guideNumbers()), __CASES__: JSON.stringify(rescueCases()) },
   server: {
     host: "127.0.0.1",
     // locales/ sits beside web/ because the servers will read it too.

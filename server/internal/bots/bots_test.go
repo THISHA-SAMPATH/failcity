@@ -243,3 +243,73 @@ func TestBadBotFiles(t *testing.T) {
 		t.Error("no levels: accepted")
 	}
 }
+
+func TestAPersonCanTakeASeat(t *testing.T) {
+	t.Parallel()
+	cfg, levels := load(t)
+	m := rules.New(3, cfg)
+	table := NewTable(3, cfg.Guide(), levels[2], levels[2])
+	table.Leave(rules.Fixer)
+	calls := 0
+	for tick := 1; tick <= 1200; tick++ {
+		cmds := table.Next(tick, m.View)
+		for _, c := range cmds {
+			if c.Role == rules.Fixer {
+				t.Fatal("the bot played a person's seat")
+			}
+		}
+		m.Step(tick, cmds)
+		for _, c := range table.Heard(rules.Fixer, tick) {
+			calls++
+			if !keeper(c.From) {
+				t.Fatalf("the Fixer heard the %s", c.From)
+			}
+		}
+	}
+	if calls == 0 {
+		t.Error("the bots told the person nothing")
+	}
+
+	// A bot listens to a person at once: they have already taken their time.
+	table.Leave(rules.Watcher)
+	table.Return(rules.Fixer, m.View(rules.Fixer))
+	table.Say(rules.Watcher, Call{Kind: LookAt, District: "water"}, 1200)
+	if got := table.Heard(rules.Fixer, 1200); len(got) == 0 || got[len(got)-1].From != rules.Watcher {
+		t.Errorf("the Fixer bot heard %v", got)
+	}
+}
+
+// A bot that takes over late has a fresh start: it neither acts at once nor
+// complains about tools that were used before it came.
+func TestALateBotStartsFresh(t *testing.T) {
+	t.Parallel()
+	cfg, levels := load(t)
+	m := rules.New(1, cfg)
+	table := NewTable(1, cfg.Guide(), levels[2], levels[2])
+	for r := rules.Watcher; r <= rules.Timer; r++ {
+		table.Leave(r)
+	}
+	for tick := 1; tick <= 600; tick++ {
+		var cmds []rules.Command
+		if tick == 1 {
+			cmds = []rules.Command{{Role: rules.Fixer, Kind: rules.UseTool, Item: "restart", District: "water"}}
+		}
+		m.Step(tick, cmds)
+	}
+	if r := m.View(rules.Fixer).Results; len(r) != 1 || r[0].Result != rules.WrongTool {
+		t.Fatalf("results are %v, want one wrong tool", r)
+	}
+	for r := rules.Watcher; r <= rules.Timer; r++ {
+		table.Return(r, m.View(r))
+	}
+	for tick := 601; tick <= 600+levels[2].Think.Min; tick++ {
+		cmds := table.Next(tick, m.View)
+		if len(cmds) > 0 {
+			t.Fatalf("tick %d: a new bot acted at once: %v", tick, cmds)
+		}
+		m.Step(tick, cmds)
+	}
+	if got := table.Heard(rules.Watcher, 5000); len(got) > 0 {
+		t.Errorf("a new Fixer bot complained about old tools: %v", got)
+	}
+}

@@ -42,37 +42,65 @@ type mail struct {
 
 type seat struct {
 	role   rules.Role
-	player player
-	talk   Span
+	player player // nil while a person has the seat
+	level  Level
 	voice  dice
 	inbox  []mail
+	turns  uint64 // how many bots have sat here before
 }
 
-// Table holds six bots.
-type Table struct{ seats []*seat }
+// Table holds the six seats. A bot plays each one that no person has taken.
+type Table struct {
+	seed  uint64
+	guide rules.Guide
+	seats []*seat
+}
 
-// NewTable seats six bots. The same seed always plays the same way.
+// NewTable starts with a bot in every seat. The same seed always plays the same way.
 func NewTable(seed uint64, guide rules.Guide, keepers, breakers Level) *Table {
-	t := &Table{}
+	t := &Table{seed: seed, guide: guide}
 	for role := rules.Watcher; role <= rules.Timer; role++ {
 		level := breakers
 		if keeper(role) {
 			level = keepers
 		}
-		m := newMind(role, guide, level, seed)
-		var p player
-		switch {
-		case role == rules.Fixer:
-			p = &fixer{mind: m}
-		case keeper(role):
-			p = &caller{mind: m}
-		default:
-			p = newBreaker(m)
-		}
-		t.seats = append(t.seats, &seat{role: role, player: p, talk: level.Talk, voice: newDice(^seed, role)})
+		p := newPlayer(newMind(role, guide, level, seed), rules.RoleView{})
+		t.seats = append(t.seats, &seat{role: role, player: p, level: level, voice: newDice(^seed, role)})
 	}
 	return t
 }
+
+// newPlayer makes a bot that starts with the view now. What happened before is
+// not news to react to.
+func newPlayer(m mind, now rules.RoleView) player {
+	switch {
+	case m.role == rules.Fixer:
+		return &fixer{mind: m, results: len(now.Results)}
+	case keeper(m.role):
+		return &caller{mind: m}
+	}
+	return newBreaker(m, now.Tick)
+}
+
+// Leave takes the bot out of a seat, for a person.
+func (t *Table) Leave(role rules.Role) { t.seat(role).player = nil }
+
+// Return puts a new bot in a seat that a person had. now is the seat's view.
+func (t *Table) Return(role rules.Role, now rules.RoleView) {
+	s := t.seat(role)
+	s.turns++
+	// A new seed, or it would throw the same dice as the bot before it.
+	s.player = newPlayer(newMind(role, t.guide, s.level, t.seed+s.turns), now)
+}
+
+func (t *Table) seat(role rules.Role) *seat { return t.seats[role-rules.Watcher] }
+
+// Say passes on a person's call. It arrives at once, because the person has
+// already taken the time to say it.
+func (t *Table) Say(from rules.Role, c Call, now int) { t.deliver(from, c, now) }
+
+// Heard takes out the calls that have reached a person's seat.
+func (t *Table) Heard(role rules.Role, now int) []Call { return t.seat(role).hear(now) }
 
 func keeper(r rules.Role) bool { return r >= rules.Watcher && r <= rules.Fixer }
 
@@ -81,6 +109,9 @@ func keeper(r rules.Role) bool { return r >= rules.Watcher && r <= rules.Fixer }
 func (t *Table) Next(tick int, view func(rules.Role) rules.RoleView) []rules.Command {
 	var out []rules.Command
 	for i, s := range t.seats {
+		if s.player == nil {
+			continue
+		}
 		// Seats take turns, so they do not all act on the same tick.
 		if tick%glanceTicks != i%glanceTicks {
 			continue
@@ -100,13 +131,12 @@ func (t *Table) Next(tick int, view func(rules.Role) rules.RoleView) []rules.Com
 
 // send tells the rest of the speaker's team, after the time it takes to say.
 func (t *Table) send(from rules.Role, c Call, now int) {
+	s := t.seat(from)
+	t.deliver(from, c, now+s.voice.span(s.level.Talk))
+}
+
+func (t *Table) deliver(from rules.Role, c Call, at int) {
 	c.From = from
-	at := now
-	for _, s := range t.seats {
-		if s.role == from {
-			at += s.voice.span(s.talk)
-		}
-	}
 	for _, s := range t.seats {
 		if s.role != from && keeper(s.role) == keeper(from) {
 			s.inbox = append(s.inbox, mail{at: at, call: c})

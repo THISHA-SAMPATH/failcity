@@ -26,9 +26,9 @@ const (
 	weakKeepers  = 2 // energy that buys only a cheap tool
 )
 
-func newBreaker(m mind) *breaker {
+func newBreaker(m mind, now int) *breaker {
 	b := &breaker{mind: m}
-	b.nextAt = b.dice.span(m.level.Think)
+	b.nextAt = now + b.dice.span(m.level.Think)
 	b.saveTo = b.saving()
 	return b
 }

@@ -36,7 +36,7 @@ func DefaultLimits() Limits {
 	return Limits{
 		Rooms: 200, RoomsPerPerson: 5, WrongCodes: 20,
 		JoinWithin: 30 * time.Second, Silence: 20 * time.Second, Write: 10 * time.Second,
-		Away: 60 * time.Second, LobbyIdle: 10 * time.Minute, AfterMatch: 2 * time.Minute,
+		Away: 60 * time.Second, LobbyIdle: 10 * time.Minute, AfterMatch: 5 * time.Minute,
 		Pulse: time.Second,
 	}
 }
@@ -54,6 +54,7 @@ type Hub struct {
 	levels   []bots.Level
 	log      Log
 	limits   Limits
+	results  Results
 	rulebook *pb.Rulebook
 	tick     time.Duration
 	seed     func() uint64
@@ -74,10 +75,10 @@ type tries struct {
 }
 
 // NewHub returns a server without rooms. All rooms close when ctx ends.
-func NewHub(ctx context.Context, cfg rules.Config, levels []bots.Level, log Log, limits Limits) *Hub {
+func NewHub(ctx context.Context, cfg rules.Config, levels []bots.Level, log Log, results Results, limits Limits) *Hub {
 	g := cfg.Guide()
 	h := &Hub{
-		ctx: ctx, cfg: cfg, guide: g, levels: levels, log: log, limits: limits,
+		ctx: ctx, cfg: cfg, guide: g, levels: levels, log: log, results: results, limits: limits,
 		tick: time.Second / time.Duration(g.TicksPerSecond), seed: newSeed,
 		attacks: map[string]bool{}, tools: map[string]bool{}, districts: map[string]bool{},
 		rooms: map[string]*room{}, opened: map[string]int{}, guesses: map[string]tries{},

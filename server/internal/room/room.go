@@ -34,6 +34,9 @@ const (
 	ServerFull     = "server-full"
 	TooOld         = "too-old"
 	JoinFirst      = "join-first"
+	StillPlaying   = "still-playing"
+	BadAnswer      = "bad-answer"
+	AnsweredBefore = "answered-before"
 
 	YouLeft        = "you-left"
 	RoomIdle       = "room-idle"
@@ -63,6 +66,15 @@ type player struct {
 	// answer is in answered.
 	waiting  map[uint64]bool
 	answered map[uint64]string
+	// The player may answer the questions about this match.
+	about *ended
+}
+
+// ended is a finished match as one player saw it.
+type ended struct {
+	match string
+	role  rules.Role
+	won   bool
 }
 
 // queued is a command that waits for the next tick.
@@ -103,6 +115,7 @@ type room struct {
 	entries   int
 	queue     []queued
 	calls     []said
+	tally     *tally
 }
 
 func newRoom(h *Hub, code string) *room {
@@ -240,10 +253,82 @@ func (r *room) step(now time.Time) {
 		p.box.setView(toView(v))
 	}
 	r.passCalls()
+	r.tally.add(events)
 	if len(events) > 0 && events[len(events)-1].Kind == rules.MatchEnded {
 		r.phase, r.overAt = pb.Phase_PHASE_OVER, now
+		r.finish(events[len(events)-1].Outcome)
 		r.tellRoom()
 	}
+}
+
+// finish writes down how the match went and lets the players judge it.
+func (r *room) finish(winner rules.Outcome) {
+	t := r.tally
+	m := &MatchResult{
+		Winner: string(winner), Seconds: r.tick / r.hub.guide.TicksPerSecond,
+		PeopleLeft: r.match.View(rules.Watcher).People, Beginner: r.beginner, BotLevel: r.level,
+		Repairs: t.repairs, ToolsUsed: t.tools, WrongTools: t.wrong,
+	}
+	if t.repairs > 0 {
+		m.RepairSeconds = float64(t.repairTicks) / float64(t.repairs*r.hub.guide.TicksPerSecond)
+	}
+	for _, p := range r.players {
+		breaker := p.role >= rules.Planner
+		p.about = &ended{match: r.id, role: p.role, won: breaker == (winner == rules.BreakersWin)}
+		if !p.away {
+			m.Players = append(m.Players, p.role.String())
+		}
+	}
+	r.note(Result{Kind: "match", Match: r.id, Result: m})
+}
+
+// note keeps a result. Losing one is a pity, but no reason to stop a room.
+func (r *room) note(res Result) bool {
+	res.At = time.Now().UTC()
+	if err := r.hub.results.Save(res); err != nil {
+		slog.Error("cannot save a result", "err", err)
+		return false
+	}
+	return true
+}
+
+func (r *room) feedback(p *player, f *pb.Feedback) string {
+	const mostFun = 5
+	switch {
+	case f.GetFun() < 1 || f.GetFun() > mostFun:
+		return BadAnswer
+	case p.about == nil:
+		return AnsweredBefore
+	}
+	ok := r.note(Result{Kind: "answer", Match: p.about.match, Answer: &AnswerResult{
+		Role: p.about.role.String(), Won: p.about.won, Fun: int(f.GetFun()), PlayAgain: f.GetPlayAgain(),
+	}})
+	if !ok {
+		return ServerTrouble
+	}
+	p.about = nil
+	return ""
+}
+
+// rematch takes everybody back to the lobby. They keep their seats.
+func (r *room) rematch(p *player) string {
+	switch {
+	case r.phase == pb.Phase_PHASE_PLAYING:
+		return StillPlaying
+	case p != r.players[0]:
+		return NotHost
+	case r.phase == pb.Phase_PHASE_LOBBY:
+		return ""
+	}
+	r.hub.log.Drop(r.id)
+	r.phase, r.activeAt = pb.Phase_PHASE_LOBBY, time.Now()
+	r.id, r.match, r.table, r.tally = "", nil, nil, nil
+	r.tick, r.entries = 0, 0
+	for _, q := range r.players {
+		q.box.forget()
+	}
+	r.tellRoom()
+	return ""
 }
 
 func (r *room) save(e Entry) bool {
@@ -430,6 +515,10 @@ func (r *room) request(p *player, m *pb.ClientMessage) string {
 		r.beginner, r.level = b.Settings.GetBeginner(), b.Settings.GetBotLevel()
 		r.tellRoom()
 		return ""
+	case *pb.ClientMessage_Rematch:
+		return r.rematch(p)
+	case *pb.ClientMessage_Feedback:
+		return r.feedback(p, b.Feedback)
 	case *pb.ClientMessage_Start:
 		switch {
 		case !lobby:
@@ -470,6 +559,7 @@ func (r *room) start() {
 	seed := r.hub.seed()
 	level := r.hub.level(r.level)
 	r.id = rand.Text()
+	r.tally = newTally()
 	r.match = rules.New(seed, cfg)
 	r.table = bots.NewTable(newSeedFrom(seed), r.hub.guide, level, level)
 	if !r.save(Entry{Seed: seed, Beginner: r.beginner}) {

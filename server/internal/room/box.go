@@ -107,6 +107,12 @@ func (b *box) answer(a *pb.Answer) {
 // needPicture comes from a browser that has read up to a gap.
 func (b *box) needPicture() { b.change(func() { b.full, b.read = true, b.number }) }
 
+// forget is for the way back to the lobby. The next update is a full one, or a
+// slow browser could mix the old match with the new.
+func (b *box) forget() {
+	b.change(func() { b.view, b.oldCalls, b.calls, b.full = nil, nil, nil, true })
+}
+
 func (b *box) hasRead(number uint64) {
 	b.change(func() { b.read = max(b.read, min(number, b.number)) })
 }

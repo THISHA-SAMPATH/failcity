@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"failcity/server/internal/bots"
 	pb "failcity/server/internal/failcityv1"
 	"failcity/server/internal/room"
+	"failcity/server/internal/rules"
 )
 
 func settings(beginner bool, level string) *pb.ClientMessage {
@@ -148,17 +150,69 @@ func TestNicknames(t *testing.T) {
 	}
 }
 
-// Every reason a player can be given needs words.
-func TestEveryReasonHasWords(t *testing.T) {
-	t.Parallel()
+func words(t *testing.T) map[string]string {
+	t.Helper()
 	data, err := fs.ReadFile(os.DirFS("../../../locales"), "en.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var words map[string]string
-	if err := json.Unmarshal(data, &words); err != nil {
+	var out map[string]string
+	if err := json.Unmarshal(data, &out); err != nil {
 		t.Fatal(err)
 	}
+	return out
+}
+
+// The website looks these up by the ids that it is sent.
+func TestEveryIDHasWords(t *testing.T) {
+	t.Parallel()
+	cfg, levels := load(t)
+	guide, words := cfg.Guide(), words(t)
+	var need []string
+	add := func(kind string, ids ...string) {
+		for _, id := range ids {
+			need = append(need, kind+"."+id)
+		}
+	}
+	for _, d := range guide.Districts {
+		add("district", d.ID)
+	}
+	for _, x := range guide.Tools {
+		add("tool", x.ID+".name", x.ID+".effect")
+	}
+	for _, a := range guide.Attacks {
+		add("attack", a.ID+".name", a.ID+".effect")
+		add("symptom", a.Symptom)
+		add("reading", a.Readings...)
+		add("log", a.Logs...)
+	}
+	for _, l := range levels {
+		add("bots", l.ID)
+	}
+	for r := rules.Watcher; r <= rules.Timer; r++ {
+		add("role", r.String())
+		add("job", r.String())
+	}
+	for _, s := range []rules.State{rules.Working, rules.Slow, rules.Down} {
+		add("state", s.String())
+	}
+	for _, r := range []rules.Result{rules.Fixed, rules.Repairing, rules.AlreadyRepairing, rules.WrongTool, rules.LogsOpened} {
+		add("result", string(r))
+	}
+	for _, c := range []bots.CallKind{bots.UseTool, bots.LookAt, bots.FalseAlarm, bots.DidntHelp, bots.Strike} {
+		add("call", string(c))
+	}
+	for _, key := range need {
+		if words[key] == "" {
+			t.Errorf("%s has no words", key)
+		}
+	}
+}
+
+// Every reason a player can be given needs words.
+func TestEveryReasonHasWords(t *testing.T) {
+	t.Parallel()
+	words := words(t)
 	found := 0
 	check := func(file string, first, last string) {
 		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
@@ -191,7 +245,7 @@ func TestEveryReasonHasWords(t *testing.T) {
 	}
 	check("room.go", "BadNickname", "ServerTrouble")
 	check("../rules/types.go", "WrongTick", "FakeUsed")
-	if found != 31 {
-		t.Errorf("checked %d reasons, want 31", found)
+	if found != 34 {
+		t.Errorf("checked %d reasons, want 34", found)
 	}
 }

@@ -22,7 +22,7 @@ func TestOnARealNetwork(t *testing.T) {
 	cfg, levels := load(t)
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	hub := room.NewHub(ctx, cfg, levels, room.NewMemoryLog(), room.DefaultLimits())
+	hub := room.NewHub(ctx, cfg, levels, room.NewMemoryLog(), &results{}, room.DefaultLimits())
 	match := httptest.NewServer(hub)
 	defer match.Close()
 	ws := func(s *httptest.Server) string { return "ws" + strings.TrimPrefix(s.URL, "http") }
@@ -75,7 +75,7 @@ func TestOldViewsDoNotPileUpOnTheWay(t *testing.T) {
 	cfg, levels := load(t)
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	hub := room.NewHub(ctx, cfg, levels, room.NewMemoryLog(), room.DefaultLimits())
+	hub := room.NewHub(ctx, cfg, levels, room.NewMemoryLog(), &results{}, room.DefaultLimits())
 	match := httptest.NewServer(hub)
 	defer match.Close()
 	ws := func(s *httptest.Server) string { return "ws" + strings.TrimPrefix(s.URL, "http") }

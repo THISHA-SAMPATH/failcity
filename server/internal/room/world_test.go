@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -95,11 +96,31 @@ func (p *pipes) client(from string) *http.Client {
 	}}
 }
 
+// results keeps them in memory.
+type results struct {
+	mu   sync.Mutex
+	list []room.Result
+}
+
+func (r *results) Save(x room.Result) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.list = append(r.list, x)
+	return nil
+}
+
+func (r *results) all() []room.Result {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.list)
+}
+
 // world is a gateway and a match server, joined as they are in real use.
 type world struct {
 	t      *testing.T
 	hub    *room.Hub
 	log    *room.MemoryLog
+	saved  *results
 	front  *pipes
 	cfg    rules.Config
 	limits room.Limits
@@ -116,7 +137,8 @@ func inWorld(t *testing.T, log room.Log, f func(w *world)) {
 			log = memory
 		}
 		limits := room.DefaultLimits()
-		hub := room.NewHub(ctx, cfg, levels, log, limits)
+		saved := &results{}
+		hub := room.NewHub(ctx, cfg, levels, log, saved, limits)
 		hub.SetSeed(7)
 		back, front := newPipes(), newPipes()
 		inner := &http.Server{Handler: hub, ReadHeaderTimeout: time.Second}
@@ -126,7 +148,7 @@ func inWorld(t *testing.T, log room.Log, f func(w *world)) {
 		}
 		go func() { _ = inner.Serve(back) }()
 		go func() { _ = outer.Serve(front) }()
-		f(&world{t: t, hub: hub, log: memory, front: front, cfg: cfg, limits: limits})
+		f(&world{t: t, hub: hub, log: memory, saved: saved, front: front, cfg: cfg, limits: limits})
 		stop()
 		hub.Wait()
 		_ = outer.Close()
@@ -307,8 +329,9 @@ func (p *person) connected() {
 	all.Go(func() { p.carry(ctx, down, func(b []byte) { arrived <- b }) })
 	all.Go(func() {
 		defer cancel()
-		// Close the late mail only after it has been delivered.
-		defer time.Sleep(p.link.delay)
+		// Close the late mail only after it has been delivered. A browser hands
+		// over the last message before it says that the connection closed.
+		defer time.Sleep(p.link.delay + time.Millisecond)
 		for {
 			_, data, err := conn.Read(ctx)
 			if err != nil {

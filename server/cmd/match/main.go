@@ -44,8 +44,12 @@ func run(ctx context.Context) error {
 		return err
 	}
 
+	results, err := room.NewResultsFile(cmp.Or(os.Getenv("RESULTS_FILE"), "../playtest/results.jsonl"))
+	if err != nil {
+		return err
+	}
 	addr := cmp.Or(os.Getenv("MATCH_ADDR"), "127.0.0.1:8081")
-	hub := room.NewHub(ctx, cfg, levels, room.NewMemoryLog(), room.DefaultLimits())
+	hub := room.NewHub(ctx, cfg, levels, room.NewMemoryLog(), results, room.DefaultLimits())
 	mux := http.NewServeMux()
 	mux.Handle("/", health.NewHandler())
 	mux.Handle("GET /play", hub)

@@ -50,6 +50,8 @@ class FakeGame {
 let game: FakeGame;
 beforeEach(() => {
   game = new FakeGame();
+  // It cannot draw either, so the page takes its plain look.
+  HTMLCanvasElement.prototype.getContext = () => null;
   // jsdom has dialogs, but cannot open them.
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
 });

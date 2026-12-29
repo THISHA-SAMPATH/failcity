@@ -40,7 +40,8 @@ export default defineConfig({
     fs: { allow: [".", "../locales"] },
   },
   // The page may only load files, so nothing is written into the code or styles.
-  build: { assetsInlineLimit: 0 },
+  // The 3D city is one big file on purpose: only those who open it load it.
+  build: { assetsInlineLimit: 0, chunkSizeWarningLimit: 700 },
   // No test waits for real time, so a slow one only means a busy computer.
   test: { include: ["src/**/*.test.{ts,tsx}"], environment: "node", testTimeout: 20_000 },
 });

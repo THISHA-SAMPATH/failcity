@@ -236,6 +236,29 @@ kbd, .keys { display: none; }
 .explore-words { position: absolute; inset: auto 0.6rem 0.8rem; margin: 0 auto; max-width: 40rem; display: grid; gap: 0.6rem; padding: 0.7rem 0.9rem; background: var(--deep); border-radius: 6px; box-shadow: 0 4px 0 var(--edge); }
 .explore-words h2 { margin-bottom: 0.15rem; }
 .explore-words button { justify-self: start; background: var(--dark); font-weight: 700; }
+.explore-words { max-height: 62dvh; overflow-y: auto; }
+
+/* City Rescue */
+.next, .explore-words .next { background: var(--paper); color: var(--deep); box-shadow: 0 3px 0 var(--paper-edge); }
+.spot.alarm, .explore-words .alarm { background: #ffa3b8; color: var(--deep); box-shadow: 0 3px 0 #b85f76; }
+.spot.clue { background: var(--lamp); color: var(--deep); box-shadow: 0 3px 0 #b98a2c; }
+.spot.clue[aria-pressed="true"] { background: var(--paper); }
+.rescue-bar { position: absolute; inset: 4.1rem 0.6rem auto; margin: 0 auto; max-width: 40rem; display: flex; gap: 0.6rem; pointer-events: none; }
+.rescue-bar button { pointer-events: auto; }
+.saved { flex: 1; display: grid; gap: 0.25rem; padding: 0.3rem 0.7rem 0.45rem; background: var(--deep); border-radius: 4px; }
+.saved b { font-size: 0.95rem; line-height: 1.1; }
+.saved div { position: relative; height: 0.6rem; background: var(--concrete); border-radius: 3px; overflow: hidden; }
+.saved div i { position: absolute; inset: 0 auto 0 0; background: var(--lamp); }
+.saved div u { position: absolute; inset: 0 auto 0; width: 3px; background: var(--deep); }
+.stars { color: var(--lamp); letter-spacing: 0.05em; }
+.stars i { color: #7c9698; font-style: normal; }
+.next .stars, .next .stars i { color: #5b7376; }
+.levels { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); max-height: 30dvh; overflow-y: auto; padding-bottom: 4px; }
+.explore-words .levels button, .explore-words .tools-here button { width: 100%; }
+.tools-here { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+.tools-here small { font-weight: 400; }
+.alarms { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.clues { list-style: disc; padding-left: 1.2rem; }
 @media (prefers-reduced-motion: reduce) { .curtain, .walking .curtain { transition: none; } }
 
 /* How to play */

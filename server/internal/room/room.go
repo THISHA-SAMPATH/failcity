@@ -1,0 +1,596 @@
+// Package room runs rooms: the lobby, the live match and what each player is
+// sent.
+package room
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"failcity/server/internal/bots"
+	pb "failcity/server/internal/failcityv1"
+	"failcity/server/internal/rules"
+)
+
+// Why a request was refused or a connection ended, besides the reasons that
+// the rules give. The words are in locales/.
+const (
+	BadNickname    = "bad-nickname"
+	NicknameTaken  = "nickname-taken"
+	NoSuchRoom     = "no-such-room"
+	NoSuchSeat     = "no-such-seat"
+	RoomFull       = "room-full"
+	AlreadyStarted = "already-started"
+	NotStarted     = "not-started"
+	SeatTaken      = "seat-taken"
+	NotHost        = "not-host"
+	UnknownLevel   = "unknown-level"
+	UnknownCall    = "unknown-call"
+	TooManyRooms   = "too-many-rooms"
+	TooManyTries   = "too-many-tries"
+	ServerFull     = "server-full"
+	TooOld         = "too-old"
+	JoinFirst      = "join-first"
+
+	YouLeft        = "you-left"
+	RoomIdle       = "room-idle"
+	RoomClosed     = "room-closed"
+	ServerStopping = "server-stopping"
+	ServerTrouble  = "server-trouble"
+)
+
+const (
+	seats = 6
+	// idWindow is how many answers are remembered for each player.
+	idWindow = 64
+	// A server that was frozen for longer than this goes on from where it was,
+	// because nobody could act in the meantime.
+	mostTicksLate = 20
+)
+
+type player struct {
+	name    string
+	token   string
+	role    rules.Role // zero while standing
+	box     *box
+	away    bool
+	awayAt  time.Time
+	highest uint64
+	// A request is in waiting until the match has dealt with it, and then its
+	// answer is in answered.
+	waiting  map[uint64]bool
+	answered map[uint64]string
+}
+
+// queued is a command that waits for the next tick.
+type queued struct {
+	from *player
+	id   uint64
+	cmd  rules.Command
+}
+
+// said is a quick call that waits for the next tick, to be saved with it.
+type said struct {
+	from *player
+	id   uint64
+	call bots.Call
+}
+
+// room belongs to one goroutine. Everything else reaches it through do.
+type room struct {
+	hub    *Hub
+	code   string
+	inbox  chan func()
+	clock  *time.Ticker
+	gone   chan struct{}
+	closed bool
+
+	players  []*player // in the order they came, so the first is the host
+	phase    pb.Phase
+	beginner bool
+	level    string
+	activeAt time.Time
+
+	id        string
+	match     *rules.Match
+	table     *bots.Table
+	startedAt time.Time
+	overAt    time.Time
+	tick      int
+	entries   int
+	queue     []queued
+	calls     []said
+}
+
+func newRoom(h *Hub, code string) *room {
+	return &room{
+		hub: h, code: code, inbox: make(chan func(), 32), gone: make(chan struct{}),
+		clock: time.NewTicker(h.tick),
+		phase: pb.Phase_PHASE_LOBBY, level: h.defaultLevel(), activeAt: time.Now(),
+	}
+}
+
+// do runs f in the room's goroutine and waits for it. It returns false if the
+// room has closed.
+func (r *room) do(f func()) bool {
+	done := make(chan struct{})
+	select {
+	case r.inbox <- func() { f(); close(done) }:
+	case <-r.gone:
+		return false
+	}
+	select {
+	case <-done:
+		return true
+	case <-r.gone:
+		return false
+	}
+}
+
+func (r *room) run() {
+	defer close(r.gone)
+	defer r.clock.Stop()
+	for !r.closed {
+		select {
+		case f := <-r.inbox:
+			f()
+		case <-r.clock.C:
+			r.onTick(time.Now())
+		case <-r.hub.ctx.Done():
+			r.close(ServerStopping)
+		}
+	}
+}
+
+func (r *room) close(reason string) {
+	for _, p := range r.players {
+		p.box.leave(reason)
+	}
+	if r.id != "" {
+		r.hub.log.Drop(r.id)
+	}
+	r.closed = true
+	slog.Info("room closed", "reason", reason, "ticks", r.tick)
+}
+
+func (r *room) onTick(now time.Time) {
+	for _, p := range slices.Clone(r.players) {
+		if p.away && now.Sub(p.awayAt) >= r.hub.limits.Away {
+			r.remove(p)
+		}
+	}
+	if len(r.players) == 0 {
+		r.close(RoomClosed)
+		return
+	}
+	switch r.phase {
+	case pb.Phase_PHASE_LOBBY:
+		if now.Sub(r.activeAt) >= r.hub.limits.LobbyIdle {
+			r.close(RoomIdle)
+		}
+	case pb.Phase_PHASE_PLAYING:
+		due := int(now.Sub(r.startedAt) / r.hub.tick)
+		if late := due - r.tick; late > mostTicksLate {
+			r.startedAt = r.startedAt.Add(time.Duration(late-1) * r.hub.tick)
+			due = r.tick + 1
+		}
+		for r.phase == pb.Phase_PHASE_PLAYING && !r.closed && r.tick < due {
+			r.step(now)
+		}
+	case pb.Phase_PHASE_OVER:
+		if now.Sub(r.overAt) >= r.hub.limits.AfterMatch {
+			r.close(RoomClosed)
+		}
+	}
+}
+
+// step plays one tick: decide, save, and only then tell the players.
+func (r *room) step(now time.Time) {
+	r.tick++
+	people, spoken := r.queue, r.calls
+	r.queue, r.calls = nil, nil
+	cmds := make([]rules.Command, 0, len(people))
+	for _, q := range people {
+		cmds = append(cmds, q.cmd)
+	}
+	// The rules number refusals by role, in the order the commands came.
+	// People's commands go first, so a bot that has just taken over cannot
+	// shift their numbers.
+	cmds = append(cmds, r.table.Next(r.tick, r.match.View)...)
+	events := r.match.Step(r.tick, cmds)
+	calls := make([]bots.Call, 0, len(spoken))
+	for _, s := range spoken {
+		calls = append(calls, s.call)
+	}
+	if len(cmds)+len(calls)+len(events) > 0 && !r.save(Entry{Tick: r.tick, Commands: cmds, Calls: calls, Events: events}) {
+		return
+	}
+	for _, s := range spoken {
+		r.table.Say(s.call.From, s.call, r.tick)
+		r.settle(s.from, s.id, "")
+	}
+
+	views := map[rules.Role]rules.RoleView{}
+	sent := map[rules.Role]int{}
+	for _, q := range people {
+		role := q.cmd.Role
+		if _, ok := views[role]; !ok {
+			views[role] = r.match.View(role)
+		}
+		reason := ""
+		for _, no := range views[role].Refused {
+			if no.Command == sent[role] {
+				reason = string(no.Reason)
+			}
+		}
+		sent[role]++
+		r.settle(q.from, q.id, reason)
+	}
+	for _, p := range r.players {
+		if p.away {
+			continue
+		}
+		v, ok := views[p.role]
+		if !ok {
+			v = r.match.View(p.role)
+		}
+		p.box.setView(toView(v))
+	}
+	r.passCalls()
+	if len(events) > 0 && events[len(events)-1].Kind == rules.MatchEnded {
+		r.phase, r.overAt = pb.Phase_PHASE_OVER, now
+		r.tellRoom()
+	}
+}
+
+func (r *room) save(e Entry) bool {
+	r.entries++
+	e.Match, e.Number = r.id, r.entries
+	if err := r.hub.log.Append(e); err != nil {
+		// The players must not see what was not saved, so the match ends here.
+		slog.Error("cannot save the match", "err", err)
+		r.close(ServerTrouble)
+		return false
+	}
+	return true
+}
+
+func (r *room) passCalls() {
+	for _, p := range r.players {
+		if p.away {
+			continue
+		}
+		for _, c := range r.table.Heard(p.role, r.tick) {
+			p.box.call(&pb.HeardCall{
+				Tick: num(r.tick), From: roleToWire(c.From), Kind: callToWire[c.Kind], District: c.District, Tool: c.Tool,
+			})
+		}
+	}
+}
+
+// admit adds a new player, or says why not.
+func (r *room) admit(name string, id uint64) (*player, string) {
+	switch {
+	case r.phase != pb.Phase_PHASE_LOBBY:
+		return nil, AlreadyStarted
+	case len(r.players) >= seats:
+		return nil, RoomFull
+	case slices.ContainsFunc(r.players, func(p *player) bool { return strings.EqualFold(p.name, name) }):
+		return nil, NicknameTaken
+	}
+	token := rand.Text()
+	p := &player{
+		name: name, token: token, waiting: map[uint64]bool{}, answered: map[uint64]string{}, highest: id,
+		box: newBox(&pb.Welcome{Code: r.code, Token: token, Rulebook: r.hub.rulebook}),
+	}
+	p.box.used(id)
+	r.players = append(r.players, p)
+	r.activeAt = time.Now()
+	return p, ""
+}
+
+func (r *room) byToken(token string) *player {
+	for _, p := range r.players {
+		if subtle.ConstantTimeCompare([]byte(p.token), []byte(token)) == 1 {
+			return p
+		}
+	}
+	return nil
+}
+
+// connect gives a player a connection, and their seat back if a bot has it.
+func (r *room) connect(p *player, cut func()) int {
+	if r.phase != pb.Phase_PHASE_LOBBY {
+		if p.away {
+			r.table.Leave(p.role)
+		}
+		p.box.setView(toView(r.match.View(p.role)))
+	}
+	p.away = false
+	r.tellRoom()
+	return p.box.attach(cut)
+}
+
+func (r *room) disconnect(p *player, connection int) {
+	if !p.box.detach(connection) || !slices.Contains(r.players, p) {
+		return
+	}
+	p.away, p.awayAt = true, time.Now()
+	if r.phase != pb.Phase_PHASE_LOBBY {
+		r.table.Return(p.role, r.match.View(p.role))
+	}
+	r.tellRoom()
+}
+
+// remove takes a player out for good. During a match the bot keeps the seat.
+func (r *room) remove(p *player) {
+	r.players = slices.DeleteFunc(r.players, func(q *player) bool { return q == p })
+	if !p.away && r.phase != pb.Phase_PHASE_LOBBY {
+		r.table.Return(p.role, r.match.View(p.role))
+	}
+	r.tellRoom()
+}
+
+func (r *room) handle(p *player, connection int, m *pb.ClientMessage) {
+	if !p.box.current(connection) || !slices.Contains(r.players, p) {
+		return
+	}
+	switch m.Body.(type) {
+	case *pb.ClientMessage_StillHere:
+		p.box.hasRead(m.GetStillHere().GetNumber())
+		return
+	case *pb.ClientMessage_NeedPicture:
+		p.box.needPicture()
+		return
+	case *pb.ClientMessage_CreateRoom, *pb.ClientMessage_JoinRoom, *pb.ClientMessage_Resume:
+		// They are in already, so our welcome must have been lost.
+		p.box.greetAgain()
+		return
+	}
+
+	id := m.Id
+	if id == 0 || p.waiting[id] {
+		return
+	}
+	if reason, ok := p.answered[id]; ok {
+		p.box.repeat(&pb.Answer{Id: id, Reason: reason})
+		return
+	}
+	if p.highest >= idWindow && id <= p.highest-idWindow {
+		// It may have been done already, and the answer is forgotten.
+		p.box.repeat(&pb.Answer{Id: id, Reason: TooOld})
+		return
+	}
+	p.highest = max(p.highest, id)
+	p.box.used(id)
+	if p.highest > idWindow {
+		for old := range p.answered {
+			if old <= p.highest-idWindow {
+				delete(p.answered, old)
+			}
+		}
+	}
+	r.activeAt = time.Now()
+
+	if act := m.GetAct(); act != nil {
+		cmd, reason := r.command(p, act)
+		if reason != "" {
+			r.settle(p, id, reason)
+			return
+		}
+		p.waiting[id] = true
+		r.queue = append(r.queue, queued{from: p, id: id, cmd: cmd})
+		return
+	}
+	if s := m.GetSay(); s != nil {
+		call, reason := r.say(p, s)
+		if reason != "" {
+			r.settle(p, id, reason)
+			return
+		}
+		p.waiting[id] = true
+		r.calls = append(r.calls, said{from: p, id: id, call: call})
+		return
+	}
+	r.settle(p, id, r.request(p, m))
+}
+
+func (r *room) settle(p *player, id uint64, reason string) {
+	delete(p.waiting, id)
+	p.answered[id] = reason
+	p.box.answer(&pb.Answer{Id: id, Reason: reason})
+}
+
+// request does everything except commands and calls, and returns why it was
+// refused.
+func (r *room) request(p *player, m *pb.ClientMessage) string {
+	lobby := r.phase == pb.Phase_PHASE_LOBBY
+	switch b := m.Body.(type) {
+	case *pb.ClientMessage_Leave:
+		r.remove(p)
+		p.box.leave(YouLeft)
+		return ""
+	case *pb.ClientMessage_PickSeat:
+		if !lobby {
+			return AlreadyStarted
+		}
+		return r.pickSeat(p, b.PickSeat.GetRole())
+	case *pb.ClientMessage_Settings:
+		switch {
+		case !lobby:
+			return AlreadyStarted
+		case p != r.players[0]:
+			return NotHost
+		case !r.hub.hasLevel(b.Settings.GetBotLevel()):
+			return UnknownLevel
+		}
+		r.beginner, r.level = b.Settings.GetBeginner(), b.Settings.GetBotLevel()
+		r.tellRoom()
+		return ""
+	case *pb.ClientMessage_Start:
+		switch {
+		case !lobby:
+			return AlreadyStarted
+		case p != r.players[0]:
+			return NotHost
+		}
+		r.start()
+		return ""
+	}
+	return string(rules.UnknownItem)
+}
+
+func (r *room) pickSeat(p *player, want pb.Role) string {
+	role, ok := roleFromWire(want)
+	if !ok && want != pb.Role_ROLE_UNSPECIFIED {
+		return NoSuchSeat
+	}
+	if ok && slices.ContainsFunc(r.players, func(q *player) bool { return q != p && q.role == role }) {
+		return SeatTaken
+	}
+	p.role = role
+	r.tellRoom()
+	return ""
+}
+
+func (r *room) start() {
+	for _, p := range r.players {
+		for role := rules.Watcher; p.role == 0; role++ {
+			if !slices.ContainsFunc(r.players, func(q *player) bool { return q.role == role }) {
+				p.role = role
+			}
+		}
+	}
+	cfg := r.hub.cfg
+	cfg.Beginner = r.beginner
+	// The seed decides which cards are dealt, so it is never sent to anyone.
+	seed := r.hub.seed()
+	level := r.hub.level(r.level)
+	r.id = rand.Text()
+	r.match = rules.New(seed, cfg)
+	r.table = bots.NewTable(newSeedFrom(seed), r.hub.guide, level, level)
+	if !r.save(Entry{Seed: seed, Beginner: r.beginner}) {
+		return
+	}
+	// Half a tick early, so the clock always rings in the middle of a tick. On
+	// the edge, a clock that is a little late or early gives none and then two.
+	r.phase, r.startedAt = pb.Phase_PHASE_PLAYING, time.Now().Add(-r.hub.tick/2)
+	r.clock.Reset(r.hub.tick)
+	for _, p := range r.players {
+		if !p.away {
+			r.table.Leave(p.role)
+			p.box.setView(toView(r.match.View(p.role)))
+		}
+	}
+	r.tellRoom()
+	slog.Info("match started", "people", len(r.players))
+}
+
+// command checks a request to act. Only ids from the rulebook go further, so a
+// player's own text never reaches the rules or the log.
+func (r *room) command(p *player, a *pb.Act) (rules.Command, string) {
+	switch r.phase {
+	case pb.Phase_PHASE_LOBBY:
+		return rules.Command{}, NotStarted
+	case pb.Phase_PHASE_OVER:
+		return rules.Command{}, string(rules.MatchOver)
+	}
+	c := rules.Command{Role: p.role, Item: a.GetItem(), District: a.GetDistrict(), Need: a.GetNeed()}
+	known := r.hub.attacks
+	switch a.GetKind() {
+	case pb.ActKind_ACT_KIND_PLAY_CARD:
+		c.Kind = rules.PlayCard
+	case pb.ActKind_ACT_KIND_FAKE_SYMPTOM:
+		c.Kind = rules.FakeSymptom
+	case pb.ActKind_ACT_KIND_USE_TOOL:
+		c.Kind, known = rules.UseTool, r.hub.tools
+	default:
+		return rules.Command{}, string(rules.UnknownItem)
+	}
+	if !known[c.Item] {
+		return rules.Command{}, string(rules.UnknownItem)
+	}
+	if !r.hub.districts[c.District] || (c.Need != "" && !r.hub.districts[c.Need]) {
+		return rules.Command{}, string(rules.UnknownTarget)
+	}
+	return c, ""
+}
+
+// say checks a quick call. Its ids are compared with the rulebook too.
+func (r *room) say(p *player, s *pb.Say) (bots.Call, string) {
+	switch r.phase {
+	case pb.Phase_PHASE_LOBBY:
+		return bots.Call{}, NotStarted
+	case pb.Phase_PHASE_OVER:
+		return bots.Call{}, string(rules.MatchOver)
+	}
+	kind, ok := callFromWire[s.GetKind()]
+	breaker := p.role >= rules.Planner
+	if !ok || breaker != (kind == bots.Strike) {
+		return bots.Call{}, UnknownCall
+	}
+	if !r.hub.districts[s.GetDistrict()] {
+		return bots.Call{}, string(rules.UnknownTarget)
+	}
+	needsTool := kind == bots.UseTool || kind == bots.DidntHelp
+	if needsTool != (s.GetTool() != "") || (needsTool && !r.hub.tools[s.GetTool()]) {
+		return bots.Call{}, string(rules.UnknownItem)
+	}
+	return bots.Call{From: p.role, Kind: kind, District: s.GetDistrict(), Tool: s.GetTool()}, ""
+}
+
+// tellRoom sends everybody who sits where.
+func (r *room) tellRoom() {
+	if len(r.players) == 0 {
+		return
+	}
+	for _, p := range r.players {
+		m := &pb.Room{
+			Phase: r.phase, CityMode: pb.CityMode_CITY_MODE_SIMULATED,
+			Beginner: r.beginner, BotLevel: r.level, Host: r.players[0].name, You: p.name,
+		}
+		for role := rules.Watcher; role <= rules.Timer; role++ {
+			s := &pb.Seat{Role: roleToWire(role), Bot: true}
+			for _, q := range r.players {
+				if q.role == role {
+					s.Nickname, s.Bot = q.name, q.away
+				}
+			}
+			m.Seats = append(m.Seats, s)
+		}
+		for _, q := range r.players {
+			if q.role == 0 {
+				m.Standing = append(m.Standing, q.name)
+			}
+		}
+		p.box.setRoom(m)
+	}
+}
+
+func roleToWire(r rules.Role) pb.Role { return pb.Role(r) }
+
+func roleFromWire(r pb.Role) (rules.Role, bool) {
+	if r < pb.Role_ROLE_WATCHER || r > pb.Role_ROLE_TIMER {
+		return 0, false
+	}
+	return rules.Role(r), true //nolint:gosec // Checked just above.
+}
+
+var callFromWire = map[pb.CallKind]bots.CallKind{
+	pb.CallKind_CALL_KIND_USE_TOOL:    bots.UseTool,
+	pb.CallKind_CALL_KIND_LOOK_AT:     bots.LookAt,
+	pb.CallKind_CALL_KIND_FALSE_ALARM: bots.FalseAlarm,
+	pb.CallKind_CALL_KIND_DIDNT_HELP:  bots.DidntHelp,
+	pb.CallKind_CALL_KIND_STRIKE:      bots.Strike,
+}
+
+var callToWire = func() map[bots.CallKind]pb.CallKind {
+	out := map[bots.CallKind]pb.CallKind{}
+	for k, v := range callFromWire {
+		out[v] = k
+	}
+	return out
+}()

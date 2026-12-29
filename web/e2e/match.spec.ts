@@ -74,7 +74,7 @@ for (const [name, { role, view }] of Object.entries(views)) {
     await drawn(page);
     await expect(page.locator("button[data-district]")).toHaveCount(districts.length);
     // Clues may need scrolling. Where the trouble is may not.
-    for (const part of await page.locator(".district b, .district .state, .hand .pick, .calls .pick, .sound").all()) {
+    for (const part of await page.locator(".district b, .district .state, .hand .pick, .calls .pick, .sound, .help").all()) {
       await expect(part).toBeInViewport({ ratio: 0.95 });
     }
   });
@@ -105,13 +105,58 @@ test("no clue covers another one", async ({ page, stage }) => {
   expect(covered).toBe(0);
 });
 
-test("a caption leaves the sound button free", async ({ page, stage }) => {
+test("a caption leaves the buttons free", async ({ page, stage }) => {
   await stage.open(Role.WATCHER, { districts: city() });
   await drawn(page);
   stage.show({ tick: 2101, districts: city({ hospital: State.DOWN, exchange: State.DOWN, power: State.DOWN }) });
   await expect(page.getByText("Hospital is down.")).toBeVisible();
-  await page.getByRole("button", { name: "Sound on" }).click({ timeout: 1000 });
+  // Looked at in one moment, because the caption goes away by itself.
+  const covered = await page.locator(".caption").evaluate((caption) =>
+    caption.textContent === "" ? ["no caption"] : [...document.querySelectorAll(".help, .sound")].filter((b) => {
+      const r = b.getBoundingClientRect();
+      return [r.left + 2, r.right - 2].some((x) => document.elementFromPoint(x, r.y + r.height / 2) !== b);
+    }).map((b) => b.className),
+  );
+  expect(covered).toEqual([]);
+  await page.getByRole("button", { name: "Sound on" }).click();
   await expect(page.getByRole("button", { name: "Sound off" })).toBeVisible();
+});
+
+test("the guide can be read, scrolled and closed with the keyboard", async ({ page }) => {
+  await page.goto("/");
+  await drawn(page);
+  const open = page.getByRole("button", { name: "How to play" });
+  await open.click();
+  const guide = page.getByRole("dialog", { name: "How to play" });
+  await expect(guide).toBeVisible();
+  expect(await audit(page)).toEqual([]);
+  expect(await guide.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => guide.evaluate((e) => e.scrollTop)).toBeGreaterThan(100);
+  await guide.getByText("Bots take the free seats").scrollIntoViewIfNeeded();
+  await expect(guide.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+  await expect(open).toBeFocused();
+});
+
+test("help in a match keeps the cards safe and goes away with a tap", async ({ page, stage }) => {
+  await stage.open(Role.FIXER, views["fixer"]?.view ?? {});
+  await drawn(page);
+  const help = page.getByRole("dialog");
+  const open = page.getByRole("button", { name: "Help for the Fixer" });
+  await open.click();
+  await expect(help).toBeVisible();
+  expect(await audit(page)).toEqual([]);
+  await page.keyboard.press("1");
+  stage.show({ tick: 2101, people: 7400 }); // the match goes on behind it
+  await expect(help).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(help).toHaveCount(0);
+  await expect(page.locator('.pick[aria-pressed="true"]')).toHaveCount(0);
+  await open.click();
+  await page.mouse.click(5, 5);
+  await expect(help).toHaveCount(0);
 });
 
 test("the lights return when the phone takes the graphics away", async ({ page, stage }) => {

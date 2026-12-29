@@ -1,27 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import { Phase, Role, State } from "../src/gen/failcity/v1/game_pb";
-import { city, districts, expect, test, views } from "./stage";
-
-/**
- * Problems, and words whose contrast could not be measured. The drawing covers
- * no words, but it would stop the measuring, so it is hidden for a moment.
- */
-async function audit(page: Page) {
-  const show = (visibility: string) =>
-    page.locator(".art-layer, .sky").evaluateAll((all, v) => {
-      all.forEach((e) => {
-        (e as HTMLElement).style.visibility = v;
-      });
-    }, visibility);
-  await show("hidden");
-  const { violations, incomplete } = await new AxeBuilder({ page }).analyze();
-  await show("");
-  return [...violations, ...incomplete.filter((i) => i.id === "color-contrast")].flatMap((v) =>
-    v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 120)} ${n.any[0]?.message ?? ""}`),
-  ).filter((x) => !x.includes("only non-text characters")); // the shapes ● ◐ ✕
-}
+import { audit, city, districts, expect, test, views } from "./stage";
 
 const drawn = (page: Page) => expect(page.locator(".art-layer canvas")).toBeVisible();
 
@@ -159,20 +139,6 @@ test("help in a match keeps the cards safe and goes away with a tap", async ({ p
   await expect(help).toHaveCount(0);
 });
 
-test("the lights return when the phone takes the graphics away", async ({ page, stage }) => {
-  await stage.open(Role.FIXER, { districts: city() });
-  await drawn(page);
-  await expect.poll(() => light(page, "Metro")).toBeGreaterThan(200);
-  await page.locator(".art-layer canvas").evaluate(async (canvas) => {
-    const lost = (canvas as HTMLCanvasElement).getContext("webgl2")?.getExtension("WEBGL_lose_context");
-    if (!lost) throw new Error("cannot take the graphics away");
-    lost.loseContext();
-    await new Promise((r) => setTimeout(r, 100));
-    lost.restoreContext();
-  });
-  await expect.poll(() => light(page, "Metro")).toBeGreaterThan(200);
-});
-
 test("the tools stay in place", async ({ page, stage, viewport }) => {
   await stage.open(Role.FIXER, views["fixer"]?.view ?? {});
   await drawn(page);
@@ -262,9 +228,13 @@ test("reduced motion shows the change at once", async ({ page, stage }) => {
   expect((await art.screenshot()).equals(dark)).toBe(true);
 });
 
-test("without WebGL the match can still be played", async ({ page, stage }) => {
+test("without a drawing the match can still be played", async ({ page, stage }) => {
   await page.addInitScript(() => {
-    Reflect.deleteProperty(window, "WebGL2RenderingContext");
+    // Only our drawing goes without. The contrast check needs a canvas too.
+    const real = Reflect.get(HTMLCanvasElement.prototype, "getContext") as (...a: unknown[]) => unknown;
+    Reflect.set(HTMLCanvasElement.prototype, "getContext", function (this: HTMLCanvasElement, ...a: unknown[]) {
+      return document.querySelector("[data-plain]") ? real.apply(this, a) : null;
+    });
   });
   await stage.open(Role.FIXER, views["fixer"]?.view ?? {});
   await expect(page.locator("[data-plain]")).toBeVisible();

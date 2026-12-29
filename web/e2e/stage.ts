@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import { test as base, type Page, type WebSocketRoute } from "@playwright/test";
 
@@ -117,6 +118,25 @@ export class Stage {
     this.#number++;
     this.#say({ case: "update", value: { number: this.#number, answers: [{ id, reason }] } });
   }
+}
+
+/**
+ * Problems, and words whose contrast could not be measured. The drawing covers
+ * no words, but it would stop the measuring, so it is hidden for a moment.
+ */
+export async function audit(page: Page) {
+  const show = (visibility: string) =>
+    page.locator(".art-layer, .sky, .world canvas").evaluateAll((all, v) => {
+      all.forEach((e) => {
+        (e as HTMLElement).style.visibility = v;
+      });
+    }, visibility);
+  await show("hidden");
+  const { violations, incomplete } = await new AxeBuilder({ page }).analyze();
+  await show("");
+  return [...violations, ...incomplete.filter((i) => i.id === "color-contrast")].flatMap((v) =>
+    v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 120)} ${n.any[0]?.message ?? ""}`),
+  ).filter((x) => !x.includes("only non-text characters")); // the shapes ● ◐ ✕
 }
 
 /** Every test fails on an error in the page, a blocked script included. */

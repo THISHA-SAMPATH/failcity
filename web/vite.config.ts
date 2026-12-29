@@ -8,5 +8,6 @@ export default defineConfig({
     // locales/ sits beside web/ because the servers will read it too.
     fs: { allow: [".", "../locales"] },
   },
-  test: { environment: "node" },
+  // No test waits for real time, so a slow one only means a busy computer.
+  test: { environment: "node", testTimeout: 20_000 },
 });

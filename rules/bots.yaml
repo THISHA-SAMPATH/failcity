@@ -1,0 +1,14 @@
+# How the bots play. Chosen by judgement before any match was played, and not
+# measured on people. Each pair is the shortest and longest time.
+#   notice     spot a problem and form an opinion
+#   talk       tell the team
+#   act        hear a call, agree and tap
+#   think      pause between two Breaker cards
+#   recognise  how often a symptom is enough to name the cause
+#   mistake    how often a call names a random tool
+#   aim        how often a Breaker picks the most harmful play
+#   team       how often a Breaker joins a planned strike
+levels:
+  - {id: easy, notice_seconds: [10, 22], talk_seconds: [3, 8], act_seconds: [4, 10], think_seconds: [8, 20], recognise_percent: 40, mistake_percent: 15, aim_percent: 30, team_percent: 10}
+  - {id: normal, notice_seconds: [6, 14], talk_seconds: [2, 5], act_seconds: [2, 6], think_seconds: [5, 12], recognise_percent: 70, mistake_percent: 8, aim_percent: 65, team_percent: 40}
+  - {id: hard, notice_seconds: [3, 7], talk_seconds: [1, 3], act_seconds: [1, 3], think_seconds: [2, 6], recognise_percent: 95, mistake_percent: 2, aim_percent: 95, team_percent: 80}

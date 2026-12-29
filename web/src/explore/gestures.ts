@@ -1,5 +1,6 @@
 interface Hands {
-  drag: (dx: number, dy: number) => void;
+  /** The place is where the finger was, on the page. */
+  drag: (dx: number, dy: number, x: number, y: number) => void;
   move: (dx: number, dy: number) => void;
   zoom: (by: number) => void;
   tap: (x: number, y: number) => void;
@@ -47,7 +48,7 @@ export function gestures(view: HTMLElement, hands: Hands): () => void {
       hands.zoom(before.wide / after.wide);
       hands.move(after.x - before.x, after.y - before.y);
     } else {
-      (slides ? hands.move : hands.drag)(e.clientX - old.x, e.clientY - old.y);
+      (slides ? hands.move : hands.drag)(e.clientX - old.x, e.clientY - old.y, old.x, old.y);
     }
   }, { signal });
   for (const end of ["pointerup", "pointercancel"] as const) {
@@ -69,10 +70,10 @@ export function gestures(view: HTMLElement, hands: Hands): () => void {
   window.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const act = {
-      ArrowLeft: () => { hands.drag(40, 0); },
-      ArrowRight: () => { hands.drag(-40, 0); },
-      ArrowUp: () => { hands.drag(0, 30); },
-      ArrowDown: () => { hands.drag(0, -30); },
+      ArrowLeft: () => { hands.drag(40, 0, 0, 0); },
+      ArrowRight: () => { hands.drag(-40, 0, 0, 0); },
+      ArrowUp: () => { hands.drag(0, 30, 0, 0); },
+      ArrowDown: () => { hands.drag(0, -30, 0, 0); },
       "+": () => { hands.zoom(0.85); },
       "=": () => { hands.zoom(0.85); },
       "-": () => { hands.zoom(1.18); },

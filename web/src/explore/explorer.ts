@@ -10,13 +10,15 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
-  type Scene,
+  type Object3D,
 } from "three";
 
 import { Meter } from "../city/meter";
 import { Inside } from "./inside";
 import { Outside } from "./outside";
 import { places } from "./plan";
+import { advance, repairs, type Repair } from "./repair";
+import { Rig } from "./rig";
 import { eye, near, slide, toward, turn, within, zoom, type Limits, type View } from "./view";
 
 export interface Tap {
@@ -27,6 +29,7 @@ export interface Tap {
 const rest = 30; // seconds without a touch until the traffic stops
 const walkIn = 900; // ms on the way to the door
 const fade = 0.8; // seconds for a light to go out
+const comeBack = 1.8;
 
 /**
  * Explorer draws the city and moves the camera. The page around it holds the
@@ -62,6 +65,8 @@ export class Explorer {
   /** The picture before this one was drawn just before it. */
   #flowing = false;
   #meter: Meter | undefined;
+  #playing = false;
+  #job: { rig: Rig; kind: Repair; far: number; done: () => void } | undefined;
 
   constructor(host: HTMLElement) {
     this.#host = host;
@@ -91,6 +96,7 @@ export class Explorer {
   }
 
   close() {
+    this.#drop();
     cancelAnimationFrame(this.#frame);
     clearTimeout(this.#entering);
     this.#sizes.disconnect();
@@ -125,7 +131,9 @@ export class Explorer {
         r.light(this.#fails.get(id)?.now ?? 1);
         this.#room = r;
         this.#place = id;
-        this.#goal = { x: 0, y: 0.6, z: 0, yaw: 0.45, pitch: 0.55, distance: this.#wide(19, 11.5) };
+        // The tools take the lower half of a phone, so the room moves up.
+        const low = this.#playing && this.#camera.aspect < 1;
+        this.#goal = { x: 0, y: low ? -4 : 0.6, z: 0, yaw: 0.45, pitch: 0.55, distance: this.#wide(19, 11.5) };
         this.#view = this.#still.matches ? this.#goal : { ...this.#goal, yaw: 0, pitch: 0.25, distance: this.#goal.distance * 0.6 };
         this.#speed = 3;
         this.touch();
@@ -141,13 +149,46 @@ export class Explorer {
     this.touch();
   }
 
-  drag(dx: number, dy: number) {
+  /** While somebody plays, the traffic does not stop, and the labels make room for the score. */
+  play(on: boolean) {
+    this.#playing = on;
+    this.touch();
+  }
+
+  /** Brings the thing to repair. Until it is done, a drag moves its part. */
+  work(tool: string, done: () => void) {
+    this.#drop();
+    if (!this.#room) return;
+    const rig = new Rig(tool);
+    rig.group.position.set(0, 0, 5.9);
+    this.#room.scene.add(rig.group);
+    this.#room.bench.intensity = 70;
+    this.#job = { rig, kind: repairs[tool] ?? "pull", far: 0, done };
+    this.#fly(this.#bench());
+  }
+
+  /** One push of the button instead of a drag. */
+  help() {
+    this.#turn(0.125);
+  }
+
+  drag(dx: number, dy: number, x = 0, y = 0) {
+    const job = this.#job;
+    if (job) {
+      const box = this.#host.getBoundingClientRect();
+      const middle = new Vector3(0, 2.05, 6.6).project(this.#camera);
+      const at = { x: x - box.x - ((middle.x + 1) / 2) * box.width, y: y - box.y - ((1 - middle.y) / 2) * box.height };
+      this.#turn(advance(job.kind, job.far, dx, dy, at) - job.far);
+      return;
+    }
     this.#steer(turn(this.#goal, dx, dy));
   }
   move(dx: number, dy: number) {
+    if (this.#job) return;
     this.#steer(slide(this.#goal, dx, dy, this.#host.clientHeight));
   }
   zoom(by: number) {
+    if (this.#job) return;
     this.#steer(zoom(this.#goal, by));
   }
 
@@ -178,8 +219,31 @@ export class Explorer {
     this.wake();
   };
 
+  #turn(by: number) {
+    const job = this.#job;
+    if (!job || job.far === 1) return;
+    job.far = Math.min(1, Math.max(0, job.far + by));
+    job.rig.set(job.far);
+    this.touch();
+    if (job.far === 1) job.done();
+  }
+
+  #drop() {
+    if (!this.#job) return;
+    const { group } = this.#job.rig;
+    group.removeFromParent();
+    if (this.#room) this.#room.bench.intensity = 0;
+    free(group);
+    this.#job = undefined;
+  }
+
+  #bench(): View {
+    return { x: 0, y: 1.5, z: 5.9, yaw: 0, pitch: 0.1, distance: this.#wide(13, 3.7) };
+  }
+
   #leave() {
     clearTimeout(this.#entering);
+    this.#drop();
     if (this.#room) {
       this.#room = undefined;
       this.#view = { ...this.#front(this.#place), distance: 12 };
@@ -223,6 +287,7 @@ export class Explorer {
 
   #light(id: string, lit: number) {
     this.#outside.light(id, lit);
+    if (this.#still.matches) this.#outside.move(this.#time);
     if (this.#place !== id) return;
     this.#room?.light(lit);
     this.#room?.move(this.#time);
@@ -240,7 +305,7 @@ export class Explorer {
   #draw = (now: number) => {
     this.#frame = 0;
     const busy = this.#moving();
-    const alive = !this.#still.matches && now - this.#touched < rest * 1000;
+    const alive = !this.#still.matches && (this.#playing || now - this.#touched < rest * 1000);
     if (!busy && alive && !this.#meter && now - this.#last < 30) {
       // Traffic alone looks smooth enough with half of the pictures.
       this.wake();
@@ -253,7 +318,7 @@ export class Explorer {
     this.#view = this.#still.matches || near(this.#view, this.#goal) ? this.#goal : toward(this.#view, this.#goal, seconds, this.#speed);
     for (const [id, f] of this.#fails) {
       if (f.now === f.goal) continue;
-      f.now = approach(f.now, f.goal, seconds / fade);
+      f.now = approach(f.now, f.goal, seconds / (f.goal > f.now ? comeBack : fade));
       this.#light(id, f.now);
     }
     if (this.#door.now !== this.#door.goal) {
@@ -331,7 +396,7 @@ export class Explorer {
         if (!beside && l.y > o.y - o.h - 4) l.y = o.y - o.h - 4;
       }
       // Below the bar at the top.
-      l.y = Math.max(l.y, 64 + l.h);
+      l.y = Math.max(l.y, (this.#playing ? 122 : 64) + l.h);
       l.e.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px) translate(-50%, -100%)`;
     });
   }
@@ -339,7 +404,7 @@ export class Explorer {
 
 const approach = (now: number, goal: number, by: number) => (now < goal ? Math.min(goal, now + by) : Math.max(goal, now - by));
 
-function free(scene: Scene) {
+function free(scene: Object3D) {
   scene.traverse((o) => {
     if (!(o instanceof Mesh || o instanceof Points)) return;
     const { geometry, material } = o as Mesh;

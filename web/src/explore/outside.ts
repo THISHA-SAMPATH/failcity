@@ -26,8 +26,9 @@ import {
 } from "three";
 
 import { colours, districts } from "../city/buildings";
+import { Accident } from "./effects";
 import { Built, Model, scatter } from "./model";
-import { coast, homes, places, plotSize, railway, ringRoads, streets } from "./plan";
+import { away as middleAway, coast, homes, places, plotSize, railway, ringRoads, streets } from "./plan";
 
 const sky = 0x1d4650;
 const road = 0x2b4248;
@@ -177,6 +178,10 @@ export class Outside {
   #train: InstancedMesh;
   #trainRides: Rider[] = [];
   #steam: InstancedMesh;
+  #accidents: Record<string, Accident> = {};
+  /** When each district came back. */
+  #back: Record<string, number> = {};
+  #time = 0;
 
   constructor() {
     const { scene } = this;
@@ -304,6 +309,10 @@ export class Outside {
     };
     target("place", plotSize, plan.top * 0.7, plotSize - 2, 0, -1);
     target("door", door.w + 1.6, door.h + 1.2, 2.4, door.x, door.z + 0.8);
+    const accident = new Accident(1, plan.top * 0.3 + 1.5, { x: door.x, from: door.z + 0.5, to: middleAway - 17 });
+    accident.group.position.set(0, plan.top * 0.7, 0);
+    this.#accidents[id] = accident;
+    group.add(accident.group);
     this.scene.add(group);
     group.updateMatrixWorld(true);
     this.spots[id] = group.localToWorld(new Vector3(0, plan.top, 0));
@@ -321,12 +330,15 @@ export class Outside {
   }
 
   light(id: string, lit: number) {
+    if (lit === 1 && this.#lit[id] !== 1) this.#back[id] = this.#time;
     this.#lit[id] = lit;
     this.#built[id]?.light(lit);
   }
 
   /** Cars, trains and steam at a moment, in seconds. */
   move(time: number) {
+    this.#time = time;
+    for (const [id, a] of Object.entries(this.#accidents)) a.move(time, 1 - (this.#lit[id] ?? 1), time - (this.#back[id] ?? -Infinity));
     const at = new Vector3();
     const q = new Quaternion();
     const m = new Matrix4();

@@ -5,6 +5,7 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
+  PointLight,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -16,6 +17,7 @@ import {
 } from "three";
 
 import { colours, districts } from "../city/buildings";
+import { Accident } from "./effects";
 import { Model, scatter, type Built } from "./model";
 import { room, rooms, type Thing } from "./plan";
 
@@ -32,6 +34,7 @@ interface Work {
   /** Adds a part that is not joined with the rest, so that it can move. */
   part: (make: (m: Model) => void, x: number, y: number, z: number) => Object3D;
   motions: Motion[];
+  shaking: Object3D[];
 }
 
 const desk = (m: Model, x: number, z: number, w: number, turn = 0) =>
@@ -39,8 +42,11 @@ const desk = (m: Model, x: number, z: number, w: number, turn = 0) =>
 
 /** How each thing looks. Its place comes from the plan. */
 const makers: Record<string, (w: Work, t: Thing) => void> = {
-  servers: ({ m }, t) => {
-    for (let i = 0; i < 5; i++) m.box({ w: 1.6, h: t.h, d: 1.6 }, dark, t.x + (i - 2) * 1.78, 0, t.z).box({ w: 1.4, h: t.h - 0.4, d: 0.06 }, 0x0f2329, t.x + (i - 2) * 1.78, 0.2, t.z + 0.8);
+  servers: ({ part, shaking }, t) => {
+    // They are a part of their own, because broken ones shake.
+    shaking.push(part((r) => {
+      for (let i = 0; i < 5; i++) r.box({ w: 1.6, h: t.h, d: 1.6 }, dark, (i - 2) * 1.78, 0, 0).box({ w: 1.4, h: t.h - 0.4, d: 0.06 }, 0x0f2329, (i - 2) * 1.78, 0.2, 0.8);
+    }, t.x, 0, t.z));
   },
   turbine: ({ m, part, motions }, t) => {
     m.box({ w: 7.6, h: 0.7, d: 3 }, 0x55696e, t.x, 0, t.z).roll(1.5, 4.4, 0xb9c4c4, t.x + 0.9, 2.3, t.z).roll(0.9, 1.4, 0x7d8f96, t.x + 3.6, 2.3, t.z).roll(1.65, 0.3, colours.kerb, t.x - 0.4, 2.3, t.z).roll(1.65, 0.3, colours.kerb, t.x + 2.2, 2.3, t.z);
@@ -163,10 +169,15 @@ const off = new Color(0x18292e);
 export class Inside {
   readonly scene = new Scene();
   readonly targets: Object3D[] = [];
+  /** Light for the hands. It is always there, because a light that is added
+   * later makes the phone prepare every surface again. */
+  readonly bench = new PointLight(0xfff0d8, 0, 14);
   readonly spots: Record<string, Vector3> = {};
   #built: Built[] = [];
   #motions: Motion[] = [];
   #lamps: InstancedMesh;
+  #shaking: Object3D[] = [];
+  #accident = new Accident(0.42, 1.2);
   #sun = new DirectionalLight(0xffecd0, 1.7);
   #sky = new HemisphereLight(0xe4f2f4, 0x4a6066, 1.9);
   #lit = 1;
@@ -177,7 +188,8 @@ export class Inside {
     const wall = districts[id]?.wall ?? 0xffffff;
     this.scene.background = new Color(0x142c33);
     this.#sun.position.set(-6, 14, 11);
-    this.scene.add(this.#sun, this.#sky);
+    this.bench.position.set(-1.5, 4.5, 10.4);
+    this.scene.add(this.#sun, this.#sky, this.bench);
 
     const { width, depth, height } = room;
     const shell = new Mesh(new BoxGeometry(width, height, depth), new MeshLambertMaterial({ color: new Color(wall).lerp(new Color(0xffffff), 0.25), side: BackSide }));
@@ -204,7 +216,7 @@ export class Inside {
       return holder;
     };
     for (const t of things) {
-      makers[t.id]?.({ m, part, motions: this.#motions }, t);
+      makers[t.id]?.({ m, part, motions: this.#motions, shaking: this.#shaking }, t);
       const target = new Mesh(new BoxGeometry(t.w, t.h, t.d));
       target.visible = false;
       target.position.set(t.x, t.h / 2, t.z);
@@ -226,6 +238,8 @@ export class Inside {
       this.#lamps.setMatrixAt(i, matrix.makeTranslation(servers.x + (rack - 2) * 1.78 - 0.48 + column * 0.24, 0.55 + row * 0.4, servers.z + 0.85));
     }
     this.scene.add(this.#lamps);
+    if (servers) this.#accident.group.position.set(servers.x + 1.78, servers.h, servers.z);
+    this.scene.add(this.#accident.group);
     this.scene.updateMatrixWorld(true);
     this.move(0);
   }
@@ -240,6 +254,10 @@ export class Inside {
 
   move(time: number) {
     if (this.#lit === 1) this.#motions.forEach((f) => { f(time); });
+    this.#accident.move(time, 1 - this.#lit);
+    const shake = this.#lit < 0.5 ? Math.sin(time * 47) * 0.035 : 0;
+    for (const x of this.#shaking) x.position.y = Math.abs(shake);
+    this.#lamps.position.y = Math.abs(shake);
     const beat = Math.floor(time * 3);
     const now = `${String(beat)} ${String(this.#lit < 0.5)}`;
     if (now === this.#blink) return;

@@ -43,6 +43,7 @@ export class Model {
   #solid: BufferGeometry[] = [];
   #bright: BufferGeometry[] = [];
   #windows: Matrix4[] = [];
+  #heights: number[] = [];
 
   #add(to: BufferGeometry[], g: BufferGeometry, colour: number, x: number, y: number, z: number, turn = 0) {
     const shape = g.index ? g.toNonIndexed() : g;
@@ -115,6 +116,7 @@ export class Model {
     for (let i = 0; i < across; i++) {
       for (let j = 0; j < rows; j++) {
         const at = new Vector3((i - (across - 1) / 2) * 1.5, 1.35 + j * 1.9, out + 0.04).applyQuaternion(q);
+        this.#heights.push(at.y + y);
         this.#windows.push(new Matrix4().compose(at.add(new Vector3(x, y, z)), q, one));
       }
     }
@@ -142,7 +144,7 @@ export class Model {
       this.#windows.forEach((m, i) => panes?.setMatrixAt(i, m));
       group.add(panes);
     }
-    return new Built(group, wall, bright, panes);
+    return new Built(group, wall, bright, panes, this.#heights);
   }
 }
 
@@ -157,17 +159,21 @@ export class Built {
   #wall: MeshLambertMaterial;
   #bright: MeshBasicMaterial;
   #panes: InstancedMesh | undefined;
+  /** When each window goes on. The light climbs from floor to floor. */
+  #turns: number[];
   #lit = -1;
 
-  constructor(group: Group, wall: MeshLambertMaterial, bright: MeshBasicMaterial, panes: InstancedMesh | undefined) {
+  constructor(group: Group, wall: MeshLambertMaterial, bright: MeshBasicMaterial, panes: InstancedMesh | undefined, heights: readonly number[]) {
     this.group = group;
     this.#wall = wall;
     this.#bright = bright;
     this.#panes = panes;
+    const top = Math.max(1, ...heights);
+    this.#turns = heights.map((h, i) => (h / top) * 0.8 + scatter(i * 7 + 1) * 0.19);
     this.light(1);
   }
 
-  /** From 0, dark, to 1. The windows go out one after the other. */
+  /** From 0, dark, to 1. The windows go out from the roof down. */
   light(lit: number) {
     if (lit === this.#lit) return;
     this.#lit = lit;
@@ -178,7 +184,7 @@ export class Built {
     const c = new Color();
     for (let i = 0; i < panes.count; i++) {
       // A few rooms are always empty, which looks more like a city.
-      const on = scatter(i + 3) > 0.12 && scatter(i * 7 + 1) < lit;
+      const on = scatter(i + 3) > 0.12 && (this.#turns[i] ?? 0) < lit;
       panes.setColorAt(i, on ? c.copy(lamp).multiplyScalar(0.8 + 0.2 * scatter(i)) : deep);
     }
     if (panes.instanceColor) panes.instanceColor.needsUpdate = true;

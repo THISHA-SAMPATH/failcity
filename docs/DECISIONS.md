@@ -74,6 +74,18 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 - The seat's token is kept in the tab, so a reload returns to the match.
 - `jsdom` and `@testing-library/react`, with the `@testing-library/dom` it needs, replace a fake browser of our own. They are for tests only.
 
+**Look and sound**
+- PixiJS draws the districts. Names, states and clues stay ordinary text, so a screen reader, a phone and a browser without WebGL all work. The drawing never catches a tap.
+- Lamp yellow is only for light in windows. Each state also has a word and a shape.
+- Only the Detective and the Planner see from which side the darkness comes, because the direction tells which district needs which. For everybody else the windows go out here and there.
+- A player hears only what their own view shows. Every sound is also written down.
+- Sounds are plain waves made in the browser, not audio files. Muting is remembered.
+- Nothing is drawn while nothing changes or the tab is hidden. `?fps` at the end of the address shows a frame counter and draws all the time.
+- All scripts together stay under 300 KB compressed. CI fails above that.
+- `@fontsource-variable/bricolage-grotesque` and `@fontsource/atkinson-hyperlegible` replace asking a font service, which would see every player's address.
+- `@playwright/test` and `@axe-core/playwright` replace checking phone, desktop and accessibility by hand. They are for tests only.
+- The player test comes after the artwork, not before it: we judge the fun with the city in place.
+
 ## Messages
 
 - `proto/failcity/v1/game.proto` defines them. `google.golang.org/protobuf` and `@bufbuild/protobuf` replace encoding code written by hand. Generated files are committed, and CI checks that they are current.

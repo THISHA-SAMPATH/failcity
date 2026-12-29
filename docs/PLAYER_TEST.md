@@ -1,7 +1,7 @@
 # Player test
 
 Six people play while you watch without helping. The aim is to learn whether
-the game is fun, before any artwork.
+the game is fun, before we build any more of it.
 
 ## Before
 

@@ -1,0 +1,22 @@
+# Secrets
+.env
+.env.*
+!.env.example
+secrets/
+
+# Go
+/server/bin/
+*.test
+*.out
+coverage.*
+
+# Website
+node_modules/
+/web/dist/
+*.tsbuildinfo
+
+# Editors and systems
+.idea/
+.vscode/
+.DS_Store
+*.log

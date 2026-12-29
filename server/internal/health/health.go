@@ -22,11 +22,11 @@ func NewHandler() http.Handler {
 	return mux
 }
 
-// Serve runs the endpoint on addr until ctx is cancelled.
-func Serve(ctx context.Context, addr string) error {
+// Serve runs h on addr until ctx is cancelled.
+func Serve(ctx context.Context, addr string, h http.Handler) error {
 	srv := &http.Server{
 		Addr:    addr,
-		Handler: NewHandler(),
+		Handler: h,
 		// Without limits, a client that sends slowly can hold connections open.
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

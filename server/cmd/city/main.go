@@ -18,7 +18,7 @@ func main() {
 
 	addr := cmp.Or(os.Getenv("CITY_ADDR"), "127.0.0.1:8082")
 	slog.Info("city starting", "addr", addr)
-	if err := health.Serve(ctx, addr); err != nil {
+	if err := health.Serve(ctx, addr, health.NewHandler()); err != nil {
 		slog.Error("city stopped", "err", err)
 		os.Exit(1)
 	}

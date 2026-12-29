@@ -26,7 +26,8 @@ func main() {
 	origins := strings.FieldsFunc(os.Getenv("GATEWAY_ORIGINS"), func(r rune) bool { return r == ',' })
 
 	mux := http.NewServeMux()
-	mux.Handle("/", health.NewHandler())
+	mux.Handle("GET /healthz", health.NewHandler())
+	mux.Handle("/", gateway.Website(os.DirFS(cmp.Or(os.Getenv("WEB_DIR"), "../web/dist"))))
 	mux.Handle("GET /play", gateway.New(match, http.DefaultClient, origins, gateway.DefaultLimits()))
 	slog.Info("gateway starting", "addr", addr)
 	if err := health.Serve(ctx, addr, mux); err != nil {

@@ -1,30 +1,40 @@
 # Starting numbers. Tune with the balance tool.
+# Only ids, codes and numbers live here. The words are in locales/en.json.
 match: {seconds: 600, ticks_per_second: 10, start_population: 10000, breakers_win_below: 5000, recovery_per_second: 4}
 energy: {start: 3, max: 10, seconds_per_point: 7, beginner_seconds_per_point: 8, wrong_tool_lock_seconds: 5}
+# extra_seconds is added to timed faults. For the others it delays the repair.
 chain: {window_seconds: 3, extra_seconds: 5}
+hand: {size: 4, refill_seconds: 4}
+logs: {open_seconds: 20}
+fake: {uses: 1, seconds: 20}
 districts:
   - {id: power, needs: [], buffer_seconds: 0, loss_per_second_down: 10, loss_per_second_slow: 5}
   - {id: exchange, needs: ["power"], buffer_seconds: 30, loss_per_second_down: 7, loss_per_second_slow: 3.5}
   - {id: water, needs: ["power"], buffer_seconds: 45, loss_per_second_down: 7, loss_per_second_slow: 3.5}
   - {id: hospital, needs: ["power", "water"], buffer_seconds: 45, loss_per_second_down: 16, loss_per_second_slow: 8}
   - {id: metro, needs: ["power", "exchange"], buffer_seconds: 0, loss_per_second_down: 7, loss_per_second_slow: 3.5}
+# What a district shows when a neighbour it needs has taken it down.
+neighbour_down: {readings: [errors-high], logs: [neighbour-timeout]}
+# A fault lasts until fixed unless it has a duration_seconds.
+# Symptoms, readings and logs are clues, so a code must never name its attack.
 attacks:
-  - {id: pull-the-plug, name: "Pull the plug", cost: 2, effect: "One server in the district stops.", symptom: "Some lights blink off, then a few come back.", real_name: "Server crash", fixed_by: ["restart", "add-servers"]}
-  - {id: rush-hour, name: "Rush hour", cost: 4, effect: "Ten times more people arrive for 30 seconds.", symptom: "Everything is slow and the queue is growing.", real_name: "Traffic spike", fixed_by: ["add-servers", "queue-limit"]}
-  - {id: slow-road, name: "Slow road", cost: 3, effect: "Messages between two districts take much longer.", symptom: "One district is slow, but its own servers look fine.", real_name: "Network latency", fixed_by: ["circuit-breaker", "reroute"]}
-  - {id: cut-the-cable, name: "Cut the cable", cost: 5, effect: "Two districts can’t talk to each other.", symptom: "Two districts look healthy alone but fail together.", real_name: "Network partition", fixed_by: ["reroute"]}
-  - {id: bad-update, name: "Bad update", cost: 4, effect: "A broken new version goes live.", symptom: "Errors began the moment a new version appeared.", real_name: "Faulty deployment", fixed_by: ["roll-back"]}
-  - {id: slow-leak, name: "Slow leak", cost: 3, effect: "Memory fills up until the server falls over.", symptom: "It keeps falling over about every minute.", real_name: "Memory leak", fixed_by: ["roll-back"]}
-  - {id: empty-shelves, name: "Empty shelves", cost: 3, effect: "The quick-access copy is wiped, so all requests hit storage.", symptom: "Storage is overloaded, but visitor numbers are normal.", real_name: "Cache stampede", fixed_by: ["queue-limit"]}
-  - {id: expired-badge, name: "Expired badge", cost: 4, effect: "A security badge runs out and doors stop opening.", symptom: "All connections are refused at the same second.", real_name: "Expired certificate", fixed_by: ["renew-badge"]}
-  - {id: echo, name: "Echo", cost: 3, effect: "Every failed request is tried five more times.", symptom: "A small problem is suddenly a huge one.", real_name: "Retry storm", fixed_by: ["circuit-breaker"]}
-  - {id: fog, name: "Fog", cost: 2, effect: "One district’s readings disappear for 20 seconds.", symptom: "A district’s numbers have gone blank.", real_name: "Lost monitoring", fixed_by: ["look-closer"]}
+  - {id: pull-the-plug, cost: 2, target: district, state: slow, fixed_by: [restart, add-servers], symptom: lights-flicker, readings: [wait-high, servers-low], logs: [process-stopped, connection-refused]}
+  - {id: rush-hour, cost: 4, target: district, state: slow, duration_seconds: 30, fixed_by: [add-servers, queue-limit], symptom: queue-growing, readings: [wait-high, requests-high, storage-high], logs: [queue-full, memory-high, store-busy]}
+  - {id: slow-road, cost: 3, target: link, state: slow, dealt_to: [planner], fixed_by: [circuit-breaker, reroute], symptom: slow-but-healthy, readings: [wait-high], logs: [neighbour-timeout, request-repeated]}
+  - {id: cut-the-cable, cost: 5, target: link, state: working, cuts_link: true, dealt_to: [planner], fixed_by: [reroute], symptom: fail-together, readings: [errors-high], logs: [neighbour-timeout]}
+  - {id: bad-update, cost: 4, target: district, state: down, fixed_by: [roll-back], symptom: errors-after-change, readings: [errors-high, version-new], logs: [version-started, request-failed]}
+  - {id: slow-leak, cost: 3, target: district, state: down, down_seconds: 10, cycle_seconds: 60, fixed_by: [roll-back], symptom: keeps-falling, readings: [servers-low, version-new], down_readings: [errors-high], logs: [process-stopped, memory-high, version-started]}
+  - {id: empty-shelves, cost: 3, target: district, state: slow, fixed_by: [queue-limit], symptom: storage-strained, readings: [wait-high, storage-high], logs: [queue-full, store-busy]}
+  - {id: expired-badge, cost: 4, target: district, state: down, fixed_by: [renew-badge], symptom: refused-at-once, readings: [errors-high], logs: [connection-refused, request-failed]}
+  - {id: echo, cost: 3, target: district, state: slow, state_with_other_fault: down, fixed_by: [circuit-breaker], symptom: small-grew-huge, readings: [wait-high, requests-high], logs: [queue-full, request-repeated, request-failed]}
+  - {id: fog, cost: 2, target: district, state: working, duration_seconds: 20, hides_readings: true, dealt_to: [trickster], always_held: true, fixed_by: [look-closer], symptom: numbers-blank, readings: [no-data], logs: []}
 tools:
-  - {id: look-closer, name: "Look closer", cost: 1, effect: "Shows the log lines of one district.", real_name: "Read logs"}
-  - {id: restart, name: "Restart", cost: 1, effect: "Brings stopped servers back.", real_name: "Restart a service"}
-  - {id: add-servers, name: "Add servers", cost: 3, effect: "Doubles the servers for 60 seconds.", real_name: "Scale out"}
-  - {id: roll-back, name: "Roll back", cost: 3, effect: "Returns to the last good version.", real_name: "Roll back a release"}
-  - {id: circuit-breaker, name: "Circuit breaker", cost: 2, effect: "Stops calling a failing neighbour for 30 seconds.", real_name: "Circuit breaker"}
-  - {id: queue-limit, name: "Queue limit", cost: 2, effect: "Turns some visitors away so the rest get through.", real_name: "Load shedding"}
-  - {id: reroute, name: "Reroute", cost: 3, effect: "Sends messages another way round.", real_name: "Traffic failover"}
-  - {id: renew-badge, name: "Renew badge", cost: 2, effect: "Issues a fresh security badge.", real_name: "Rotate a certificate"}
+  # Looking is never a wrong tool.
+  - {id: look-closer, cost: 1, opens_logs: true}
+  - {id: restart, cost: 1}
+  - {id: add-servers, cost: 3}
+  - {id: roll-back, cost: 3}
+  - {id: circuit-breaker, cost: 2}
+  - {id: queue-limit, cost: 2}
+  - {id: reroute, cost: 3}
+  - {id: renew-badge, cost: 2}

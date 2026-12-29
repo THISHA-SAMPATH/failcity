@@ -4,6 +4,9 @@ import { createRoot } from "react-dom/client";
 import en from "../../locales/en.json";
 import { App } from "./App";
 import { Game, type Socket } from "./game/game";
+import "@fontsource-variable/bricolage-grotesque/wght.css";
+import "@fontsource/atkinson-hyperlegible/latin-400.css";
+import "@fontsource/atkinson-hyperlegible/latin-700.css";
 import "./style.css";
 
 const root = document.getElementById("root");

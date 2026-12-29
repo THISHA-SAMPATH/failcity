@@ -25,6 +25,7 @@
 - **Sending odd text:** ids are compared with the rulebook before they reach the rules or the log.
 - **Guessing or flooding:** see the limits in `DECISIONS.md`.
 - **Other websites:** the gateway refuses pages from origins that are not listed.
+- **Injected scripts:** the website may run only its own files, and names are shown as text.
 - **Privacy:** the match server gets a keyed hash instead of the address. Neither addresses nor nicknames are logged.
 
 ## Accepted risks

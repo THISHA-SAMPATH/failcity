@@ -62,9 +62,17 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 **Limits**
 - From one browser: 4 KB a message, and 5 messages a second with bursts of 10. Faster ones are read later, not refused. It is let go after 15 s of silence.
 - From one address: 5 open rooms, 20 wrong codes a minute and 100 connections. Joining is not limited, because a campus can share one address.
-- On one server: 200 rooms and 2,000 connections. A lobby closes after 10 minutes without activity, and a finished room after 2.
+- On one server: 200 rooms and 2,000 connections. A lobby closes after 10 minutes without activity, and a finished room after 5.
 
 ## Website
+
+- The gateway serves the website, so one address is enough and only our own scripts run.
+- Every action is the same two steps: pick a card, tool or call, then a district. Dragging does both at once.
+- On a phone only the city scrolls. The tools stay in place, so nothing moves under a finger when a clue appears.
+- The clock and the people are drawn ten times a second, the rest only when it changes. That keeps taps quick on a slow phone.
+- Keepers see what a tool does, but not which fault it fixes. Finding that out is the game.
+- The seat's token is kept in the tab, so a reload returns to the match.
+- `jsdom` and `@testing-library/react`, with the `@testing-library/dom` it needs, replace a fake browser of our own. They are for tests only.
 
 ## Messages
 
@@ -76,5 +84,8 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 - Times are sent as the tick they end at, so that they do not change ten times a second.
 
 ## Data
+
+- Results of the player test go to `playtest/results.jsonl`, which is not in Git. They hold roles, times and answers, but no nicknames or addresses.
+- A room can play again with the same seats. Its host takes everybody back to the lobby.
 
 ## Deployment

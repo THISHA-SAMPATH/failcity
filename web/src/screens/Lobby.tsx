@@ -1,0 +1,87 @@
+import { useState } from "react";
+
+import type { Game, Request } from "../game/game";
+import { isBreaker, myRole, roleId } from "../game/roles";
+import { Role, type Room, type Rulebook, type Seat } from "../gen/failcity/v1/game_pb";
+import { named, t } from "../text";
+
+export function Lobby({ game, room, code, rulebook }: { game: Game; room: Room; code: string; rulebook: Rulebook }) {
+  const [no, setNo] = useState("");
+  const host = room.host === room.you;
+  const mine = myRole(room);
+  const ask = async (r: Request) => {
+    const reason = await game.ask(r);
+    setNo(reason && named(`refused.${reason}`));
+  };
+  const settings = (beginner: boolean, botLevel: string) => void ask({ case: "settings", value: { beginner, botLevel } });
+  const who = (s: Seat) => {
+    if (!s.nickname) return t("room.free");
+    if (s.role === mine) return t("room.you");
+    return s.bot ? t("room.away", { name: s.nickname }) : s.nickname;
+  };
+  const team = (breakers: boolean) => (
+    <section className={breakers ? "team breakers" : "team keepers"}>
+      <h2>{t(breakers ? "team.breakers" : "team.keepers")}</h2>
+      {room.seats
+        .filter((s) => isBreaker(s.role) === breakers)
+        .map((s) => (
+          <button
+            key={s.role}
+            className="seat"
+            aria-pressed={s.role === mine}
+            disabled={s.nickname !== "" && s.role !== mine}
+            onClick={() => void ask({ case: "pickSeat", value: { role: s.role === mine ? Role.UNSPECIFIED : s.role } })}
+          >
+            <b>{named(`role.${roleId(s.role)}`)}</b> <span>{who(s)}</span>
+            <small>{named(`job.${roleId(s.role)}`)}</small>
+          </button>
+        ))}
+    </section>
+  );
+  return (
+    <>
+      <h1>
+        {t("room.title", { code: "" })}
+        <strong className="code">{code}</strong>
+      </h1>
+      <p>{t("room.share")}</p>
+      <div className="teams">
+        {team(false)}
+        {team(true)}
+      </div>
+      {room.standing.length > 0 && <p>{t("room.standing", { names: room.standing.join(", ") })}</p>}
+      <div className="settings">
+        <label>
+          {t("room.bots")}{" "}
+          <select value={room.botLevel} disabled={!host} onChange={(e) => { settings(room.beginner, e.target.value); }}>
+            {rulebook.botLevels.map((l) => (
+              <option key={l} value={l}>
+                {named(`bots.${l}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("room.energy")}{" "}
+          <select
+            value={room.beginner ? "beginner" : "normal"}
+            disabled={!host}
+            onChange={(e) => { settings(e.target.value === "beginner", room.botLevel); }}
+          >
+            <option value="normal">{t("room.energy.normal")}</option>
+            <option value="beginner">{t("room.energy.beginner")}</option>
+          </select>
+        </label>
+      </div>
+      <p role="status">{no}</p>
+      {host ? (
+        <button className="main" onClick={() => void ask({ case: "start", value: {} })}>
+          {t("room.start")}
+        </button>
+      ) : (
+        <p>{t("room.wait", { name: room.host })}</p>
+      )}
+      <button onClick={() => void ask({ case: "leave", value: {} })}>{t("room.leave")}</button>
+    </>
+  );
+}

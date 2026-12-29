@@ -1,0 +1,124 @@
+/* Plain boxes for the first player test. The artwork comes later. */
+:root {
+  color-scheme: dark;
+  --page: #10262c;
+  --box: #1d4650;
+  --line: #5d8f9a;
+  --text: #eef4f1;
+  --lamp: #ffc44d;
+  --breaker: #f0567a;
+  --keeper: #6fc3f0;
+  font: 16px/1.35 system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--page); color: var(--text); }
+h1 { font-size: 1.4rem; }
+h2 { font-size: 1rem; }
+small { font-size: 0.85rem; display: block; }
+ul { list-style: none; padding: 0; }
+button, input, select { font: inherit; color: inherit; background: var(--box); border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem; min-height: 44px; }
+button { cursor: pointer; text-align: left; }
+button:disabled, select:disabled { opacity: 0.6; cursor: default; }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.main { background: var(--lamp); color: #10262c; font-weight: 700; text-align: center; }
+.banner { background: #5a2333; border: 1px solid var(--breaker); border-radius: 6px; padding: 0.5rem; }
+.code { letter-spacing: 0.15em; text-transform: uppercase; }
+
+.page { max-width: 46rem; margin: 0 auto; padding: 1rem; display: grid; gap: 0.75rem; }
+.field { display: grid; gap: 0.25rem; }
+.join, .result, .result form { display: grid; gap: 0.75rem; }
+.teams { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+.team { display: grid; gap: 0.5rem; align-content: start; }
+.keepers h2 { color: var(--keeper); }
+.breakers h2 { color: var(--breaker); }
+.seat[aria-pressed="true"] { outline: 3px solid var(--lamp); }
+.settings { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 0.75rem; }
+.choices { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.choices label { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 6px; }
+.choices input { min-height: 0; }
+
+.match { max-width: 70rem; margin: 0 auto; padding: 0.5rem; display: grid; gap: 0.5rem; }
+.match header { position: sticky; top: 0; z-index: 2; background: var(--page); display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; padding: 0.25rem 0; font-variant-numeric: tabular-nums; }
+.clock { font-weight: 700; }
+.people progress { display: block; width: 100%; height: 6px; accent-color: var(--lamp); }
+.energy span { margin-left: 0.75rem; }
+.mode { float: right; opacity: 0.85; font-size: 0.85rem; }
+.you h1 { font-size: 1.1rem; display: inline; margin-right: 0.5rem; }
+.you small { display: block; }
+.keepers .you h1 { color: var(--keeper); }
+.breakers .you h1 { color: var(--breaker); }
+
+.city { display: grid; gap: 0.35rem; }
+.district { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 0 0.5rem; border-width: 2px; }
+.district > q, .district > small { grid-column: 1 / -1; }
+.district.working .state { color: var(--lamp); }
+.district.slow { background: #17363e; border-style: dashed; }
+.district.down { background: #0a171b; border-color: var(--breaker); }
+.aiming .district { border-color: var(--lamp); }
+.clue { color: #ffe0a0; }
+.needs { font-size: 0.8rem; }
+.say { min-height: 2.7rem; padding: 0.4rem 0.5rem; border-left: 4px solid var(--lamp); background: #17363e; }
+.choose { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.choose p { width: 100%; }
+
+.picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; margin-top: 0.25rem; }
+/* A finger that starts on a card moves the card, not the page. */
+.pick { touch-action: none; user-select: none; position: relative; padding: 0.4rem; }
+.pick[aria-pressed="true"] { outline: 3px solid var(--lamp); }
+.pick.faint { opacity: 0.65; }
+.pick.dragging { z-index: 3; opacity: 0.85; pointer-events: none; }
+.pick.waiting { border: 1px dashed var(--line); border-radius: 6px; }
+.cost { font-size: 0.85rem; white-space: nowrap; }
+kbd, .keys { display: none; }
+.talk { display: grid; gap: 0.35rem; align-content: start; }
+.feed { padding: 0.25rem 0.5rem; background: #17363e; border-radius: 6px; overflow: hidden; }
+.feed li:first-child { font-weight: 700; color: #ffe0a0; }
+
+/* On a phone the tools stay where they are and only the city scrolls, so
+   nothing moves under a finger when a new clue appears. */
+@media (max-width: 47.99rem) {
+  .match { height: max(100dvh, 36rem); grid-template-rows: auto auto minmax(0, 1fr) auto auto; grid-auto-rows: auto; }
+  .city { overflow-y: auto; align-content: start; }
+  .feed { height: 4.7rem; }
+  .feed li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .say { height: 3.7rem; overflow-y: auto; font-size: 0.85rem; padding-block: 0.2rem; }
+  /* No news is left out, so trouble anywhere fits on the screen. */
+  .match h2, .effect, .usual { display: none; }
+  .district q { font-size: 0.9rem; }
+  .pick { min-height: 44px; }
+  .hand .picks { margin: 0; }
+  .calls { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); }
+  .breakers .hand .picks { min-height: 9.5rem; }
+  .district { padding: 0.2rem 0.5rem; min-height: 40px; }
+  /* Laid over the cards. In the flow it would push the city away. */
+  .choose { position: fixed; inset: auto 0 0; z-index: 4; max-height: 80dvh; overflow-y: auto; padding: 0.5rem; background: var(--page); border-top: 2px solid var(--lamp); }
+  .choose button { flex: 1 1 100%; font-size: 0.9rem; padding: 0.3rem 0.5rem; }
+}
+
+/* Browser bars leave little height on many phones. All five districts should
+   still fit. What a card does appears when it is picked. */
+@media (max-width: 47.99rem) and (max-height: 46rem) {
+  .match { gap: 0.3rem; padding-block: 0.25rem; }
+  .you small, .card-effect { display: none; }
+  .city { gap: 0.2rem; }
+  .district { min-height: 36px; padding-block: 0.1rem; }
+  .feed { height: 3.3rem; padding-block: 0.1rem; font-size: 0.9rem; }
+  .say { height: 2.7rem; }
+  .hand .picks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .breakers .hand .picks { min-height: 0; }
+  .pick { padding: 0.2rem 0.35rem; font-size: 0.85rem; }
+}
+
+@media (hover: hover) and (min-width: 48rem) {
+  kbd { display: inline-block; min-width: 1.4em; margin-right: 0.3em; text-align: center; border: 1px solid var(--line); border-radius: 4px; }
+  .keys { display: block; margin-top: 0.35rem; }
+}
+@media (min-width: 48rem) {
+  .match { grid-template-columns: 3fr 2fr; }
+  .match header, .you, .city, .feed, .say, .choose { grid-column: 1 / -1; }
+  .city { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .city li { display: grid; }
+  .district { grid-template-columns: 1fr; align-content: start; min-height: 9rem; }
+  .picks { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+}

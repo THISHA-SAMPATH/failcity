@@ -1,10 +1,41 @@
-import en from "../../locales/en.json";
+import { useSyncExternalStore } from "react";
 
-export function App() {
+import type { Game } from "./game/game";
+import { myRole } from "./game/roles";
+import { Phase, Role } from "./gen/failcity/v1/game_pb";
+import { Home } from "./screens/Home";
+import { Lobby } from "./screens/Lobby";
+import { Match } from "./screens/Match";
+import { Result } from "./screens/Result";
+import { t } from "./text";
+
+export function App({ game }: { game: Game }) {
+  const state = useSyncExternalStore(game.subscribe, game.get, game.get);
+  const { room, view, rulebook } = state;
+  if (!room || !rulebook) {
+    return <Home game={game} state={state} />;
+  }
+  const lost = state.link !== "on" && (
+    <p className="banner" role="alert">
+      {t("link.lost")}
+    </p>
+  );
+  const role = myRole(room);
+  if (room.phase === Phase.PLAYING && view && role !== Role.UNSPECIFIED) {
+    return (
+      <>
+        {lost}
+        <Match key={role} game={game} role={role} room={room} view={view} rulebook={rulebook} calls={state.calls} />
+      </>
+    );
+  }
   return (
-    <main>
-      <h1>{en["app.title"]}</h1>
-      <p>{en["app.tagline"]}</p>
+    <main className="page">
+      {lost}
+      {(room.phase === Phase.OVER || state.questions) && (
+        <Result game={game} room={room} role={role} view={view} questions={state.questions} />
+      )}
+      {room.phase === Phase.LOBBY && <Lobby game={game} room={room} code={state.code} rulebook={rulebook} />}
     </main>
   );
 }

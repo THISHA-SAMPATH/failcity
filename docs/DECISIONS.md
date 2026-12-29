@@ -71,14 +71,18 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 - On a phone only the city scrolls. The tools stay in place, so nothing moves under a finger when a clue appears.
 - The clock and the people are drawn ten times a second, the rest only when it changes. That keeps taps quick on a slow phone.
 - Keepers see what a tool does, but not which fault it fixes. Finding that out is the game.
+- The city to explore is a part of its own, without a server or a match. `three` draws it and replaces PixiJS, because one can turn the city, come closer and go inside. `@types/three` is for development only.
+- Only players who open it load the 3D part. It is bigger than the rest of the website.
+- Its streets and its railway treat all districts alike, and a district that fails there takes no other one down. Otherwise it would show who needs whom.
+- Traffic stops after 30 seconds without a touch, in a hidden tab and with reduced motion. A phone with slow graphics gets fewer dots.
 - The guide tells what each card and tool does, but not which belong together or which district needs which. Its numbers are read from `rules/cards.yaml` when the website is built, and nothing else from that file goes into the page.
 - The seat's token is kept in the tab, so a reload returns to the match.
 - `jsdom` and `@testing-library/react`, with the `@testing-library/dom` it needs, replace a fake browser of our own. They are for tests only.
 
 **Look and sound**
-- PixiJS draws the districts as solid models from one fixed angle. That replaces a 3D library, which would be too big and too slow for cheap phones.
+- In a match the districts are drawn as solid models from one fixed angle, on an ordinary canvas. It needs no library and is quick on a cheap phone.
 - Each district stands on its own land. A road between two would tell who needs whom.
-- Names, states and clues stay ordinary text, so a screen reader, a phone and a browser without WebGL all work. The drawing never catches a tap.
+- Names, states and clues stay ordinary text, so a screen reader, a phone and a browser that cannot draw all work. The drawing never catches a tap.
 - Lamp yellow is only for light in windows. Each state also has a word and a shape.
 - Only the Detective and the Planner see from which side the darkness comes, because the direction tells which district needs which. For everybody else the windows go out here and there.
 - A player hears only what their own view shows. Every sound is also written down.

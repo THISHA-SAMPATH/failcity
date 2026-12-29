@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file failcity/v1/game.proto.
  */
 export const file_failcity_v1_game: GenFile = /*@__PURE__*/
-  fileDesc("ChZmYWlsY2l0eS92MS9nYW1lLnByb3RvEgtmYWlsY2l0eS52MSLpAwoNQ2xpZW50TWVzc2FnZRIKCgJpZBgBIAEoBBIuCgtjcmVhdGVfcm9vbRgCIAEoCzIXLmZhaWxjaXR5LnYxLkNyZWF0ZVJvb21IABIqCglqb2luX3Jvb20YAyABKAsyFS5mYWlsY2l0eS52MS5Kb2luUm9vbUgAEiUKBnJlc3VtZRgEIAEoCzITLmZhaWxjaXR5LnYxLlJlc3VtZUgAEioKCXBpY2tfc2VhdBgFIAEoCzIVLmZhaWxjaXR5LnYxLlBpY2tTZWF0SAASKQoIc2V0dGluZ3MYBiABKAsyFS5mYWlsY2l0eS52MS5TZXR0aW5nc0gAEiMKBXN0YXJ0GAcgASgLMhIuZmFpbGNpdHkudjEuU3RhcnRIABIjCgVsZWF2ZRgIIAEoCzISLmZhaWxjaXR5LnYxLkxlYXZlSAASHwoDYWN0GAkgASgLMhAuZmFpbGNpdHkudjEuQWN0SAASHwoDc2F5GAogASgLMhAuZmFpbGNpdHkudjEuU2F5SAASMAoMbmVlZF9waWN0dXJlGAsgASgLMhguZmFpbGNpdHkudjEuTmVlZFBpY3R1cmVIABIsCgpzdGlsbF9oZXJlGAwgASgLMhYuZmFpbGNpdHkudjEuU3RpbGxIZXJlSABCBgoEYm9keSIeCgpDcmVhdGVSb29tEhAKCG5pY2tuYW1lGAEgASgJIioKCEpvaW5Sb29tEgwKBGNvZGUYASABKAkSEAoIbmlja25hbWUYAiABKAkiJQoGUmVzdW1lEgwKBGNvZGUYASABKAkSDQoFdG9rZW4YAiABKAkiKwoIUGlja1NlYXQSHwoEcm9sZRgBIAEoDjIRLmZhaWxjaXR5LnYxLlJvbGUiLwoIU2V0dGluZ3MSEAoIYmVnaW5uZXIYASABKAgSEQoJYm90X2xldmVsGAIgASgJIgcKBVN0YXJ0IgcKBUxlYXZlIlcKA0FjdBIiCgRraW5kGAEgASgOMhQuZmFpbGNpdHkudjEuQWN0S2luZBIMCgRpdGVtGAIgASgJEhAKCGRpc3RyaWN0GAMgASgJEgwKBG5lZWQYBCABKAkiSgoDU2F5EiMKBGtpbmQYASABKA4yFS5mYWlsY2l0eS52MS5DYWxsS2luZBIQCghkaXN0cmljdBgCIAEoCRIMCgR0b29sGAMgASgJIg0KC05lZWRQaWN0dXJlIhsKCVN0aWxsSGVyZRIOCgZudW1iZXIYASABKAQi3AEKDVNlcnZlck1lc3NhZ2USJwoHd2VsY29tZRgBIAEoCzIULmZhaWxjaXR5LnYxLldlbGNvbWVIABIlCgZ1cGRhdGUYAiABKAsyEy5mYWlsY2l0eS52MS5VcGRhdGVIABIjCgVwdWxzZRgDIAEoCzISLmZhaWxjaXR5LnYxLlB1bHNlSAASJQoGYW5zd2VyGAQgASgLMhMuZmFpbGNpdHkudjEuQW5zd2VySAASJwoHZ29vZGJ5ZRgFIAEoCzIULmZhaWxjaXR5LnYxLkdvb2RieWVIAEIGCgRib2R5ImAKB1dlbGNvbWUSDAoEY29kZRgBIAEoCRINCgV0b2tlbhgCIAEoCRIPCgdsYXN0X2lkGAMgASgEEicKCHJ1bGVib29rGAQgASgLMhUuZmFpbGNpdHkudjEuUnVsZWJvb2sitQEKBlVwZGF0ZRIOCgZudW1iZXIYASABKAQSDAoEZnVsbBgCIAEoCBIfCgRyb29tGAMgASgLMhEuZmFpbGNpdHkudjEuUm9vbRIfCgR2aWV3GAQgASgLMhEuZmFpbGNpdHkudjEuVmlldxIkCgdhbnN3ZXJzGAUgAygLMhMuZmFpbGNpdHkudjEuQW5zd2VyEiUKBWNhbGxzGAYgAygLMhYuZmFpbGNpdHkudjEuSGVhcmRDYWxsIhcKBVB1bHNlEg4KBm51bWJlchgBIAEoBCIkCgZBbnN3ZXISCgoCaWQYASABKAQSDgoGcmVhc29uGAIgASgJIhkKB0dvb2RieWUSDgoGcmVhc29uGAEgASgJIn8KCUhlYXJkQ2FsbBIMCgR0aWNrGAEgASgNEh8KBGZyb20YAiABKA4yES5mYWlsY2l0eS52MS5Sb2xlEiMKBGtpbmQYAyABKA4yFS5mYWlsY2l0eS52MS5DYWxsS2luZBIQCghkaXN0cmljdBgEIAEoCRIMCgR0b29sGAUgASgJIscBCgRSb29tEiEKBXBoYXNlGAEgASgOMhIuZmFpbGNpdHkudjEuUGhhc2USKAoJY2l0eV9tb2RlGAIgASgOMhUuZmFpbGNpdHkudjEuQ2l0eU1vZGUSEAoIYmVnaW5uZXIYAyABKAgSEQoJYm90X2xldmVsGAQgASgJEiAKBXNlYXRzGAUgAygLMhEuZmFpbGNpdHkudjEuU2VhdBIQCghzdGFuZGluZxgGIAMoCRIMCgRob3N0GAcgASgJEgsKA3lvdRgIIAEoCSJGCgRTZWF0Eh8KBHJvbGUYASABKA4yES5mYWlsY2l0eS52MS5Sb2xlEhAKCG5pY2tuYW1lGAIgASgJEgsKA2JvdBgDIAEoCCLRBAoEVmlldxIRCgR0aWNrGAEgASgNSACIAQESFQoIZW5kX3RpY2sYAiABKA1IAYgBARITCgZwZW9wbGUYAyABKA1IAogBARITCgZlbmVyZ3kYBCABKA1IA4gBARIpCglkaXN0cmljdHMYBSABKAsyFi5mYWlsY2l0eS52MS5EaXN0cmljdHMSFAoHb3V0Y29tZRgGIAEoCUgEiAEBEicKCHN5bXB0b21zGAcgASgLMhUuZmFpbGNpdHkudjEuU3ltcHRvbXMSJwoIcmVhZGluZ3MYCCABKAsyFS5mYWlsY2l0eS52MS5SZWFkaW5ncxIfCgRsb2dzGAkgASgLMhEuZmFpbGNpdHkudjEuTG9ncxIhCgV0b29scxgKIAEoCzISLmZhaWxjaXR5LnYxLlRvb2xzEiUKB3Jlc3VsdHMYCyABKAsyFC5mYWlsY2l0eS52MS5SZXN1bHRzEiEKBWxpbmtzGAwgASgLMhIuZmFpbGNpdHkudjEuTGlua3MSHwoEaGFuZBgNIAEoCzIRLmZhaWxjaXR5LnYxLkhhbmQSJQoHYXR0YWNrcxgOIAEoCzIULmZhaWxjaXR5LnYxLkF0dGFja3MSGgoNa2VlcGVyX2VuZXJneRgPIAEoDUgFiAEBEhcKCmZha2VzX2xlZnQYECABKA1IBogBAUIHCgVfdGlja0ILCglfZW5kX3RpY2tCCQoHX3Blb3BsZUIJCgdfZW5lcmd5QgoKCF9vdXRjb21lQhAKDl9rZWVwZXJfZW5lcmd5Qg0KC19mYWtlc19sZWZ0IjEKCURpc3RyaWN0cxIkCgVpdGVtcxgBIAMoCzIVLmZhaWxjaXR5LnYxLkRpc3RyaWN0IjkKCERpc3RyaWN0EgoKAmlkGAEgASgJEiEKBXN0YXRlGAIgASgOMhIuZmFpbGNpdHkudjEuU3RhdGUiLwoIU3ltcHRvbXMSIwoFaXRlbXMYASADKAsyFC5mYWlsY2l0eS52MS5TeW1wdG9tIikKB1N5bXB0b20SEAoIZGlzdHJpY3QYASABKAkSDAoEY29kZRgCIAEoCSIvCghSZWFkaW5ncxIjCgVpdGVtcxgBIAMoCzIULmZhaWxjaXR5LnYxLlJlYWRpbmciKgoHUmVhZGluZxIQCghkaXN0cmljdBgBIAEoCRINCgVjb2RlcxgCIAMoCSIrCgRMb2dzEiMKBWl0ZW1zGAEgAygLMhQuZmFpbGNpdHkudjEuT3BlbkxvZyI+CgdPcGVuTG9nEhAKCGRpc3RyaWN0GAEgASgJEg0KBWNvZGVzGAIgAygJEhIKCm9wZW5fdW50aWwYAyABKA0iKQoFVG9vbHMSIAoFaXRlbXMYASADKAsyES5mYWlsY2l0eS52MS5Ub29sIjYKBFRvb2wSCgoCaWQYASABKAkSDAoEY29zdBgCIAEoDRIUCgxsb2NrZWRfdW50aWwYAyABKA0iMQoHUmVzdWx0cxImCgVpdGVtcxgBIAMoCzIXLmZhaWxjaXR5LnYxLlRvb2xSZXN1bHQiSgoKVG9vbFJlc3VsdBIMCgR0aWNrGAEgASgNEgwKBHRvb2wYAiABKAkSEAoIZGlzdHJpY3QYAyABKAkSDgoGcmVzdWx0GAQgASgJIikKBUxpbmtzEiAKBWl0ZW1zGAEgAygLMhEuZmFpbGNpdHkudjEuTGluayImCgRMaW5rEhAKCGRpc3RyaWN0GAEgASgJEgwKBG5lZWQYAiABKAkiQQoESGFuZBIgCgVpdGVtcxgBIAMoCzIRLmZhaWxjaXR5LnYxLkNhcmQSFwoPbmV4dF9jYXJkX3RpY2tzGAIgAygNIiAKBENhcmQSCgoCaWQYASABKAkSDAoEY29zdBgCIAEoDSItCgdBdHRhY2tzEiIKBWl0ZW1zGAEgAygLMhMuZmFpbGNpdHkudjEuQXR0YWNrIjQKBkF0dGFjaxIKCgJpZBgBIAEoCRIQCghkaXN0cmljdBgCIAEoCRIMCgRuZWVkGAMgASgJIqMBCghSdWxlYm9vaxIYChB0aWNrc19wZXJfc2Vjb25kGAEgASgNEhEKCWRpc3RyaWN0cxgCIAMoCRIsCgdhdHRhY2tzGAMgAygLMhsuZmFpbGNpdHkudjEuUnVsZWJvb2tBdHRhY2sSKAoFdG9vbHMYBCADKAsyGS5mYWlsY2l0eS52MS5SdWxlYm9va1Rvb2wSEgoKYm90X2xldmVscxgFIAMoCSJ+Cg5SdWxlYm9va0F0dGFjaxIKCgJpZBgBIAEoCRIMCgRjb3N0GAIgASgNEg8KB29uX2xpbmsYAyABKAgSEAoIZml4ZWRfYnkYBCADKAkSDwoHc3ltcHRvbRgFIAEoCRIQCghyZWFkaW5ncxgGIAMoCRIMCgRsb2dzGAcgAygJIigKDFJ1bGVib29rVG9vbBIKCgJpZBgBIAEoCRIMCgRjb3N0GAIgASgNKogBCgRSb2xlEhQKEFJPTEVfVU5TUEVDSUZJRUQQABIQCgxST0xFX1dBVENIRVIQARISCg5ST0xFX0RFVEVDVElWRRACEg4KClJPTEVfRklYRVIQAxIQCgxST0xFX1BMQU5ORVIQBBISCg5ST0xFX1RSSUNLU1RFUhAFEg4KClJPTEVfVElNRVIQBipRCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhEKDVNUQVRFX1dPUktJTkcQARIOCgpTVEFURV9TTE9XEAISDgoKU1RBVEVfRE9XThADKm0KB0FjdEtpbmQSGAoUQUNUX0tJTkRfVU5TUEVDSUZJRUQQABIWChJBQ1RfS0lORF9QTEFZX0NBUkQQARIVChFBQ1RfS0lORF9VU0VfVE9PTBACEhkKFUFDVF9LSU5EX0ZBS0VfU1lNUFRPTRADKp8BCghDYWxsS2luZBIZChVDQUxMX0tJTkRfVU5TUEVDSUZJRUQQABIWChJDQUxMX0tJTkRfVVNFX1RPT0wQARIVChFDQUxMX0tJTkRfTE9PS19BVBACEhkKFUNBTExfS0lORF9GQUxTRV9BTEFSTRADEhgKFENBTExfS0lORF9ESUROVF9IRUxQEAQSFAoQQ0FMTF9LSU5EX1NUUklLRRAFKlIKBVBoYXNlEhUKEVBIQVNFX1VOU1BFQ0lGSUVEEAASDwoLUEhBU0VfTE9CQlkQARIRCg1QSEFTRV9QTEFZSU5HEAISDgoKUEhBU0VfT1ZFUhADKlIKCENpdHlNb2RlEhkKFUNJVFlfTU9ERV9VTlNQRUNJRklFRBAAEhcKE0NJVFlfTU9ERV9TSU1VTEFURUQQARISCg5DSVRZX01PREVfTElWRRACQjBaLmZhaWxjaXR5L3NlcnZlci9pbnRlcm5hbC9mYWlsY2l0eXYxO2ZhaWxjaXR5djFiBnByb3RvMw");
+  fileDesc("ChZmYWlsY2l0eS92MS9nYW1lLnByb3RvEgtmYWlsY2l0eS52MSK9BAoNQ2xpZW50TWVzc2FnZRIKCgJpZBgBIAEoBBIuCgtjcmVhdGVfcm9vbRgCIAEoCzIXLmZhaWxjaXR5LnYxLkNyZWF0ZVJvb21IABIqCglqb2luX3Jvb20YAyABKAsyFS5mYWlsY2l0eS52MS5Kb2luUm9vbUgAEiUKBnJlc3VtZRgEIAEoCzITLmZhaWxjaXR5LnYxLlJlc3VtZUgAEioKCXBpY2tfc2VhdBgFIAEoCzIVLmZhaWxjaXR5LnYxLlBpY2tTZWF0SAASKQoIc2V0dGluZ3MYBiABKAsyFS5mYWlsY2l0eS52MS5TZXR0aW5nc0gAEiMKBXN0YXJ0GAcgASgLMhIuZmFpbGNpdHkudjEuU3RhcnRIABIjCgVsZWF2ZRgIIAEoCzISLmZhaWxjaXR5LnYxLkxlYXZlSAASHwoDYWN0GAkgASgLMhAuZmFpbGNpdHkudjEuQWN0SAASHwoDc2F5GAogASgLMhAuZmFpbGNpdHkudjEuU2F5SAASMAoMbmVlZF9waWN0dXJlGAsgASgLMhguZmFpbGNpdHkudjEuTmVlZFBpY3R1cmVIABIsCgpzdGlsbF9oZXJlGAwgASgLMhYuZmFpbGNpdHkudjEuU3RpbGxIZXJlSAASJwoHcmVtYXRjaBgNIAEoCzIULmZhaWxjaXR5LnYxLlJlbWF0Y2hIABIpCghmZWVkYmFjaxgOIAEoCzIVLmZhaWxjaXR5LnYxLkZlZWRiYWNrSABCBgoEYm9keSIeCgpDcmVhdGVSb29tEhAKCG5pY2tuYW1lGAEgASgJIioKCEpvaW5Sb29tEgwKBGNvZGUYASABKAkSEAoIbmlja25hbWUYAiABKAkiJQoGUmVzdW1lEgwKBGNvZGUYASABKAkSDQoFdG9rZW4YAiABKAkiKwoIUGlja1NlYXQSHwoEcm9sZRgBIAEoDjIRLmZhaWxjaXR5LnYxLlJvbGUiLwoIU2V0dGluZ3MSEAoIYmVnaW5uZXIYASABKAgSEQoJYm90X2xldmVsGAIgASgJIgcKBVN0YXJ0IgcKBUxlYXZlIgkKB1JlbWF0Y2giKwoIRmVlZGJhY2sSCwoDZnVuGAEgASgNEhIKCnBsYXlfYWdhaW4YAiABKAgiVwoDQWN0EiIKBGtpbmQYASABKA4yFC5mYWlsY2l0eS52MS5BY3RLaW5kEgwKBGl0ZW0YAiABKAkSEAoIZGlzdHJpY3QYAyABKAkSDAoEbmVlZBgEIAEoCSJKCgNTYXkSIwoEa2luZBgBIAEoDjIVLmZhaWxjaXR5LnYxLkNhbGxLaW5kEhAKCGRpc3RyaWN0GAIgASgJEgwKBHRvb2wYAyABKAkiDQoLTmVlZFBpY3R1cmUiGwoJU3RpbGxIZXJlEg4KBm51bWJlchgBIAEoBCLcAQoNU2VydmVyTWVzc2FnZRInCgd3ZWxjb21lGAEgASgLMhQuZmFpbGNpdHkudjEuV2VsY29tZUgAEiUKBnVwZGF0ZRgCIAEoCzITLmZhaWxjaXR5LnYxLlVwZGF0ZUgAEiMKBXB1bHNlGAMgASgLMhIuZmFpbGNpdHkudjEuUHVsc2VIABIlCgZhbnN3ZXIYBCABKAsyEy5mYWlsY2l0eS52MS5BbnN3ZXJIABInCgdnb29kYnllGAUgASgLMhQuZmFpbGNpdHkudjEuR29vZGJ5ZUgAQgYKBGJvZHkiYAoHV2VsY29tZRIMCgRjb2RlGAEgASgJEg0KBXRva2VuGAIgASgJEg8KB2xhc3RfaWQYAyABKAQSJwoIcnVsZWJvb2sYBCABKAsyFS5mYWlsY2l0eS52MS5SdWxlYm9vayK1AQoGVXBkYXRlEg4KBm51bWJlchgBIAEoBBIMCgRmdWxsGAIgASgIEh8KBHJvb20YAyABKAsyES5mYWlsY2l0eS52MS5Sb29tEh8KBHZpZXcYBCABKAsyES5mYWlsY2l0eS52MS5WaWV3EiQKB2Fuc3dlcnMYBSADKAsyEy5mYWlsY2l0eS52MS5BbnN3ZXISJQoFY2FsbHMYBiADKAsyFi5mYWlsY2l0eS52MS5IZWFyZENhbGwiFwoFUHVsc2USDgoGbnVtYmVyGAEgASgEIiQKBkFuc3dlchIKCgJpZBgBIAEoBBIOCgZyZWFzb24YAiABKAkiGQoHR29vZGJ5ZRIOCgZyZWFzb24YASABKAkifwoJSGVhcmRDYWxsEgwKBHRpY2sYASABKA0SHwoEZnJvbRgCIAEoDjIRLmZhaWxjaXR5LnYxLlJvbGUSIwoEa2luZBgDIAEoDjIVLmZhaWxjaXR5LnYxLkNhbGxLaW5kEhAKCGRpc3RyaWN0GAQgASgJEgwKBHRvb2wYBSABKAkixwEKBFJvb20SIQoFcGhhc2UYASABKA4yEi5mYWlsY2l0eS52MS5QaGFzZRIoCgljaXR5X21vZGUYAiABKA4yFS5mYWlsY2l0eS52MS5DaXR5TW9kZRIQCghiZWdpbm5lchgDIAEoCBIRCglib3RfbGV2ZWwYBCABKAkSIAoFc2VhdHMYBSADKAsyES5mYWlsY2l0eS52MS5TZWF0EhAKCHN0YW5kaW5nGAYgAygJEgwKBGhvc3QYByABKAkSCwoDeW91GAggASgJIkYKBFNlYXQSHwoEcm9sZRgBIAEoDjIRLmZhaWxjaXR5LnYxLlJvbGUSEAoIbmlja25hbWUYAiABKAkSCwoDYm90GAMgASgIItEECgRWaWV3EhEKBHRpY2sYASABKA1IAIgBARIVCghlbmRfdGljaxgCIAEoDUgBiAEBEhMKBnBlb3BsZRgDIAEoDUgCiAEBEhMKBmVuZXJneRgEIAEoDUgDiAEBEikKCWRpc3RyaWN0cxgFIAEoCzIWLmZhaWxjaXR5LnYxLkRpc3RyaWN0cxIUCgdvdXRjb21lGAYgASgJSASIAQESJwoIc3ltcHRvbXMYByABKAsyFS5mYWlsY2l0eS52MS5TeW1wdG9tcxInCghyZWFkaW5ncxgIIAEoCzIVLmZhaWxjaXR5LnYxLlJlYWRpbmdzEh8KBGxvZ3MYCSABKAsyES5mYWlsY2l0eS52MS5Mb2dzEiEKBXRvb2xzGAogASgLMhIuZmFpbGNpdHkudjEuVG9vbHMSJQoHcmVzdWx0cxgLIAEoCzIULmZhaWxjaXR5LnYxLlJlc3VsdHMSIQoFbGlua3MYDCABKAsyEi5mYWlsY2l0eS52MS5MaW5rcxIfCgRoYW5kGA0gASgLMhEuZmFpbGNpdHkudjEuSGFuZBIlCgdhdHRhY2tzGA4gASgLMhQuZmFpbGNpdHkudjEuQXR0YWNrcxIaCg1rZWVwZXJfZW5lcmd5GA8gASgNSAWIAQESFwoKZmFrZXNfbGVmdBgQIAEoDUgGiAEBQgcKBV90aWNrQgsKCV9lbmRfdGlja0IJCgdfcGVvcGxlQgkKB19lbmVyZ3lCCgoIX291dGNvbWVCEAoOX2tlZXBlcl9lbmVyZ3lCDQoLX2Zha2VzX2xlZnQiMQoJRGlzdHJpY3RzEiQKBWl0ZW1zGAEgAygLMhUuZmFpbGNpdHkudjEuRGlzdHJpY3QiOQoIRGlzdHJpY3QSCgoCaWQYASABKAkSIQoFc3RhdGUYAiABKA4yEi5mYWlsY2l0eS52MS5TdGF0ZSIvCghTeW1wdG9tcxIjCgVpdGVtcxgBIAMoCzIULmZhaWxjaXR5LnYxLlN5bXB0b20iKQoHU3ltcHRvbRIQCghkaXN0cmljdBgBIAEoCRIMCgRjb2RlGAIgASgJIi8KCFJlYWRpbmdzEiMKBWl0ZW1zGAEgAygLMhQuZmFpbGNpdHkudjEuUmVhZGluZyIqCgdSZWFkaW5nEhAKCGRpc3RyaWN0GAEgASgJEg0KBWNvZGVzGAIgAygJIisKBExvZ3MSIwoFaXRlbXMYASADKAsyFC5mYWlsY2l0eS52MS5PcGVuTG9nIj4KB09wZW5Mb2cSEAoIZGlzdHJpY3QYASABKAkSDQoFY29kZXMYAiADKAkSEgoKb3Blbl91bnRpbBgDIAEoDSIpCgVUb29scxIgCgVpdGVtcxgBIAMoCzIRLmZhaWxjaXR5LnYxLlRvb2wiNgoEVG9vbBIKCgJpZBgBIAEoCRIMCgRjb3N0GAIgASgNEhQKDGxvY2tlZF91bnRpbBgDIAEoDSIxCgdSZXN1bHRzEiYKBWl0ZW1zGAEgAygLMhcuZmFpbGNpdHkudjEuVG9vbFJlc3VsdCJKCgpUb29sUmVzdWx0EgwKBHRpY2sYASABKA0SDAoEdG9vbBgCIAEoCRIQCghkaXN0cmljdBgDIAEoCRIOCgZyZXN1bHQYBCABKAkiKQoFTGlua3MSIAoFaXRlbXMYASADKAsyES5mYWlsY2l0eS52MS5MaW5rIiYKBExpbmsSEAoIZGlzdHJpY3QYASABKAkSDAoEbmVlZBgCIAEoCSJBCgRIYW5kEiAKBWl0ZW1zGAEgAygLMhEuZmFpbGNpdHkudjEuQ2FyZBIXCg9uZXh0X2NhcmRfdGlja3MYAiADKA0iIAoEQ2FyZBIKCgJpZBgBIAEoCRIMCgRjb3N0GAIgASgNIi0KB0F0dGFja3MSIgoFaXRlbXMYASADKAsyEy5mYWlsY2l0eS52MS5BdHRhY2siNAoGQXR0YWNrEgoKAmlkGAEgASgJEhAKCGRpc3RyaWN0GAIgASgJEgwKBG5lZWQYAyABKAkiowEKCFJ1bGVib29rEhgKEHRpY2tzX3Blcl9zZWNvbmQYASABKA0SEQoJZGlzdHJpY3RzGAIgAygJEiwKB2F0dGFja3MYAyADKAsyGy5mYWlsY2l0eS52MS5SdWxlYm9va0F0dGFjaxIoCgV0b29scxgEIAMoCzIZLmZhaWxjaXR5LnYxLlJ1bGVib29rVG9vbBISCgpib3RfbGV2ZWxzGAUgAygJIn4KDlJ1bGVib29rQXR0YWNrEgoKAmlkGAEgASgJEgwKBGNvc3QYAiABKA0SDwoHb25fbGluaxgDIAEoCBIQCghmaXhlZF9ieRgEIAMoCRIPCgdzeW1wdG9tGAUgASgJEhAKCHJlYWRpbmdzGAYgAygJEgwKBGxvZ3MYByADKAkiKAoMUnVsZWJvb2tUb29sEgoKAmlkGAEgASgJEgwKBGNvc3QYAiABKA0qiAEKBFJvbGUSFAoQUk9MRV9VTlNQRUNJRklFRBAAEhAKDFJPTEVfV0FUQ0hFUhABEhIKDlJPTEVfREVURUNUSVZFEAISDgoKUk9MRV9GSVhFUhADEhAKDFJPTEVfUExBTk5FUhAEEhIKDlJPTEVfVFJJQ0tTVEVSEAUSDgoKUk9MRV9USU1FUhAGKlEKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASEQoNU1RBVEVfV09SS0lORxABEg4KClNUQVRFX1NMT1cQAhIOCgpTVEFURV9ET1dOEAMqbQoHQWN0S2luZBIYChRBQ1RfS0lORF9VTlNQRUNJRklFRBAAEhYKEkFDVF9LSU5EX1BMQVlfQ0FSRBABEhUKEUFDVF9LSU5EX1VTRV9UT09MEAISGQoVQUNUX0tJTkRfRkFLRV9TWU1QVE9NEAMqnwEKCENhbGxLaW5kEhkKFUNBTExfS0lORF9VTlNQRUNJRklFRBAAEhYKEkNBTExfS0lORF9VU0VfVE9PTBABEhUKEUNBTExfS0lORF9MT09LX0FUEAISGQoVQ0FMTF9LSU5EX0ZBTFNFX0FMQVJNEAMSGAoUQ0FMTF9LSU5EX0RJRE5UX0hFTFAQBBIUChBDQUxMX0tJTkRfU1RSSUtFEAUqUgoFUGhhc2USFQoRUEhBU0VfVU5TUEVDSUZJRUQQABIPCgtQSEFTRV9MT0JCWRABEhEKDVBIQVNFX1BMQVlJTkcQAhIOCgpQSEFTRV9PVkVSEAMqUgoIQ2l0eU1vZGUSGQoVQ0lUWV9NT0RFX1VOU1BFQ0lGSUVEEAASFwoTQ0lUWV9NT0RFX1NJTVVMQVRFRBABEhIKDkNJVFlfTU9ERV9MSVZFEAJCMFouZmFpbGNpdHkvc2VydmVyL2ludGVybmFsL2ZhaWxjaXR5djE7ZmFpbGNpdHl2MWIGcHJvdG8z");
 
 /**
  * ClientMessage is everything a browser can ask for.
@@ -97,6 +97,18 @@ export type ClientMessage = Message<"failcity.v1.ClientMessage"> & {
      */
     value: StillHere;
     case: "stillHere";
+  } | {
+    /**
+     * @generated from field: failcity.v1.Rematch rematch = 13;
+     */
+    value: Rematch;
+    case: "rematch";
+  } | {
+    /**
+     * @generated from field: failcity.v1.Feedback feedback = 14;
+     */
+    value: Feedback;
+    case: "feedback";
   } | { case: undefined; value?: undefined };
 };
 
@@ -238,6 +250,47 @@ export const LeaveSchema: GenMessage<Leave> = /*@__PURE__*/
   messageDesc(file_failcity_v1_game, 7);
 
 /**
+ * Rematch takes everybody back to the lobby after a match. Only the host can.
+ *
+ * @generated from message failcity.v1.Rematch
+ */
+export type Rematch = Message<"failcity.v1.Rematch"> & {
+};
+
+/**
+ * Describes the message failcity.v1.Rematch.
+ * Use `create(RematchSchema)` to create a new message.
+ */
+export const RematchSchema: GenMessage<Rematch> = /*@__PURE__*/
+  messageDesc(file_failcity_v1_game, 8);
+
+/**
+ * Feedback answers the two questions after a match.
+ *
+ * @generated from message failcity.v1.Feedback
+ */
+export type Feedback = Message<"failcity.v1.Feedback"> & {
+  /**
+   * From 1 to 5.
+   *
+   * @generated from field: uint32 fun = 1;
+   */
+  fun: number;
+
+  /**
+   * @generated from field: bool play_again = 2;
+   */
+  playAgain: boolean;
+};
+
+/**
+ * Describes the message failcity.v1.Feedback.
+ * Use `create(FeedbackSchema)` to create a new message.
+ */
+export const FeedbackSchema: GenMessage<Feedback> = /*@__PURE__*/
+  messageDesc(file_failcity_v1_game, 9);
+
+/**
  * @generated from message failcity.v1.Act
  */
 export type Act = Message<"failcity.v1.Act"> & {
@@ -269,7 +322,7 @@ export type Act = Message<"failcity.v1.Act"> & {
  * Use `create(ActSchema)` to create a new message.
  */
 export const ActSchema: GenMessage<Act> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 8);
+  messageDesc(file_failcity_v1_game, 10);
 
 /**
  * Say is a quick call to the player's own team. There is no free text.
@@ -298,7 +351,7 @@ export type Say = Message<"failcity.v1.Say"> & {
  * Use `create(SaySchema)` to create a new message.
  */
 export const SaySchema: GenMessage<Say> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 9);
+  messageDesc(file_failcity_v1_game, 11);
 
 /**
  * NeedPicture is sent when an update number was skipped.
@@ -313,7 +366,7 @@ export type NeedPicture = Message<"failcity.v1.NeedPicture"> & {
  * Use `create(NeedPictureSchema)` to create a new message.
  */
 export const NeedPictureSchema: GenMessage<NeedPicture> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 10);
+  messageDesc(file_failcity_v1_game, 12);
 
 /**
  * StillHere is sent every second, so a quiet player is not taken for a broken
@@ -336,7 +389,7 @@ export type StillHere = Message<"failcity.v1.StillHere"> & {
  * Use `create(StillHereSchema)` to create a new message.
  */
 export const StillHereSchema: GenMessage<StillHere> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 11);
+  messageDesc(file_failcity_v1_game, 13);
 
 /**
  * @generated from message failcity.v1.ServerMessage
@@ -385,7 +438,7 @@ export type ServerMessage = Message<"failcity.v1.ServerMessage"> & {
  * Use `create(ServerMessageSchema)` to create a new message.
  */
 export const ServerMessageSchema: GenMessage<ServerMessage> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 12);
+  messageDesc(file_failcity_v1_game, 14);
 
 /**
  * @generated from message failcity.v1.Welcome
@@ -421,7 +474,7 @@ export type Welcome = Message<"failcity.v1.Welcome"> & {
  * Use `create(WelcomeSchema)` to create a new message.
  */
 export const WelcomeSchema: GenMessage<Welcome> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 13);
+  messageDesc(file_failcity_v1_game, 15);
 
 /**
  * Update is numbered for each player separately. A full one replaces all that
@@ -467,7 +520,7 @@ export type Update = Message<"failcity.v1.Update"> & {
  * Use `create(UpdateSchema)` to create a new message.
  */
 export const UpdateSchema: GenMessage<Update> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 14);
+  messageDesc(file_failcity_v1_game, 16);
 
 /**
  * Pulse repeats the last update number when there is nothing to say, so that a
@@ -487,7 +540,7 @@ export type Pulse = Message<"failcity.v1.Pulse"> & {
  * Use `create(PulseSchema)` to create a new message.
  */
 export const PulseSchema: GenMessage<Pulse> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 15);
+  messageDesc(file_failcity_v1_game, 17);
 
 /**
  * @generated from message failcity.v1.Answer
@@ -511,7 +564,7 @@ export type Answer = Message<"failcity.v1.Answer"> & {
  * Use `create(AnswerSchema)` to create a new message.
  */
 export const AnswerSchema: GenMessage<Answer> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 16);
+  messageDesc(file_failcity_v1_game, 18);
 
 /**
  * @generated from message failcity.v1.Goodbye
@@ -528,7 +581,7 @@ export type Goodbye = Message<"failcity.v1.Goodbye"> & {
  * Use `create(GoodbyeSchema)` to create a new message.
  */
 export const GoodbyeSchema: GenMessage<Goodbye> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 17);
+  messageDesc(file_failcity_v1_game, 19);
 
 /**
  * @generated from message failcity.v1.HeardCall
@@ -565,7 +618,7 @@ export type HeardCall = Message<"failcity.v1.HeardCall"> & {
  * Use `create(HeardCallSchema)` to create a new message.
  */
 export const HeardCallSchema: GenMessage<HeardCall> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 18);
+  messageDesc(file_failcity_v1_game, 20);
 
 /**
  * Room is what everybody in a room may know about it.
@@ -623,7 +676,7 @@ export type Room = Message<"failcity.v1.Room"> & {
  * Use `create(RoomSchema)` to create a new message.
  */
 export const RoomSchema: GenMessage<Room> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 19);
+  messageDesc(file_failcity_v1_game, 21);
 
 /**
  * @generated from message failcity.v1.Seat
@@ -654,7 +707,7 @@ export type Seat = Message<"failcity.v1.Seat"> & {
  * Use `create(SeatSchema)` to create a new message.
  */
 export const SeatSchema: GenMessage<Seat> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 20);
+  messageDesc(file_failcity_v1_game, 22);
 
 /**
  * View is what one role may see. In a full update, a missing field is one that
@@ -750,7 +803,7 @@ export type View = Message<"failcity.v1.View"> & {
  * Use `create(ViewSchema)` to create a new message.
  */
 export const ViewSchema: GenMessage<View> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 21);
+  messageDesc(file_failcity_v1_game, 23);
 
 /**
  * @generated from message failcity.v1.Districts
@@ -767,7 +820,7 @@ export type Districts = Message<"failcity.v1.Districts"> & {
  * Use `create(DistrictsSchema)` to create a new message.
  */
 export const DistrictsSchema: GenMessage<Districts> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 22);
+  messageDesc(file_failcity_v1_game, 24);
 
 /**
  * @generated from message failcity.v1.District
@@ -789,7 +842,7 @@ export type District = Message<"failcity.v1.District"> & {
  * Use `create(DistrictSchema)` to create a new message.
  */
 export const DistrictSchema: GenMessage<District> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 23);
+  messageDesc(file_failcity_v1_game, 25);
 
 /**
  * @generated from message failcity.v1.Symptoms
@@ -806,7 +859,7 @@ export type Symptoms = Message<"failcity.v1.Symptoms"> & {
  * Use `create(SymptomsSchema)` to create a new message.
  */
 export const SymptomsSchema: GenMessage<Symptoms> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 24);
+  messageDesc(file_failcity_v1_game, 26);
 
 /**
  * @generated from message failcity.v1.Symptom
@@ -828,7 +881,7 @@ export type Symptom = Message<"failcity.v1.Symptom"> & {
  * Use `create(SymptomSchema)` to create a new message.
  */
 export const SymptomSchema: GenMessage<Symptom> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 25);
+  messageDesc(file_failcity_v1_game, 27);
 
 /**
  * @generated from message failcity.v1.Readings
@@ -845,7 +898,7 @@ export type Readings = Message<"failcity.v1.Readings"> & {
  * Use `create(ReadingsSchema)` to create a new message.
  */
 export const ReadingsSchema: GenMessage<Readings> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 26);
+  messageDesc(file_failcity_v1_game, 28);
 
 /**
  * @generated from message failcity.v1.Reading
@@ -867,7 +920,7 @@ export type Reading = Message<"failcity.v1.Reading"> & {
  * Use `create(ReadingSchema)` to create a new message.
  */
 export const ReadingSchema: GenMessage<Reading> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 27);
+  messageDesc(file_failcity_v1_game, 29);
 
 /**
  * @generated from message failcity.v1.Logs
@@ -884,7 +937,7 @@ export type Logs = Message<"failcity.v1.Logs"> & {
  * Use `create(LogsSchema)` to create a new message.
  */
 export const LogsSchema: GenMessage<Logs> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 28);
+  messageDesc(file_failcity_v1_game, 30);
 
 /**
  * @generated from message failcity.v1.OpenLog
@@ -911,7 +964,7 @@ export type OpenLog = Message<"failcity.v1.OpenLog"> & {
  * Use `create(OpenLogSchema)` to create a new message.
  */
 export const OpenLogSchema: GenMessage<OpenLog> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 29);
+  messageDesc(file_failcity_v1_game, 31);
 
 /**
  * @generated from message failcity.v1.Tools
@@ -928,7 +981,7 @@ export type Tools = Message<"failcity.v1.Tools"> & {
  * Use `create(ToolsSchema)` to create a new message.
  */
 export const ToolsSchema: GenMessage<Tools> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 30);
+  messageDesc(file_failcity_v1_game, 32);
 
 /**
  * @generated from message failcity.v1.Tool
@@ -957,7 +1010,7 @@ export type Tool = Message<"failcity.v1.Tool"> & {
  * Use `create(ToolSchema)` to create a new message.
  */
 export const ToolSchema: GenMessage<Tool> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 31);
+  messageDesc(file_failcity_v1_game, 33);
 
 /**
  * Results holds the latest uses of tools, oldest first.
@@ -976,7 +1029,7 @@ export type Results = Message<"failcity.v1.Results"> & {
  * Use `create(ResultsSchema)` to create a new message.
  */
 export const ResultsSchema: GenMessage<Results> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 32);
+  messageDesc(file_failcity_v1_game, 34);
 
 /**
  * @generated from message failcity.v1.ToolResult
@@ -1008,7 +1061,7 @@ export type ToolResult = Message<"failcity.v1.ToolResult"> & {
  * Use `create(ToolResultSchema)` to create a new message.
  */
 export const ToolResultSchema: GenMessage<ToolResult> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 33);
+  messageDesc(file_failcity_v1_game, 35);
 
 /**
  * @generated from message failcity.v1.Links
@@ -1025,7 +1078,7 @@ export type Links = Message<"failcity.v1.Links"> & {
  * Use `create(LinksSchema)` to create a new message.
  */
 export const LinksSchema: GenMessage<Links> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 34);
+  messageDesc(file_failcity_v1_game, 36);
 
 /**
  * @generated from message failcity.v1.Link
@@ -1047,7 +1100,7 @@ export type Link = Message<"failcity.v1.Link"> & {
  * Use `create(LinkSchema)` to create a new message.
  */
 export const LinkSchema: GenMessage<Link> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 35);
+  messageDesc(file_failcity_v1_game, 37);
 
 /**
  * @generated from message failcity.v1.Hand
@@ -1071,7 +1124,7 @@ export type Hand = Message<"failcity.v1.Hand"> & {
  * Use `create(HandSchema)` to create a new message.
  */
 export const HandSchema: GenMessage<Hand> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 36);
+  messageDesc(file_failcity_v1_game, 38);
 
 /**
  * @generated from message failcity.v1.Card
@@ -1093,7 +1146,7 @@ export type Card = Message<"failcity.v1.Card"> & {
  * Use `create(CardSchema)` to create a new message.
  */
 export const CardSchema: GenMessage<Card> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 37);
+  messageDesc(file_failcity_v1_game, 39);
 
 /**
  * @generated from message failcity.v1.Attacks
@@ -1110,7 +1163,7 @@ export type Attacks = Message<"failcity.v1.Attacks"> & {
  * Use `create(AttacksSchema)` to create a new message.
  */
 export const AttacksSchema: GenMessage<Attacks> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 38);
+  messageDesc(file_failcity_v1_game, 40);
 
 /**
  * @generated from message failcity.v1.Attack
@@ -1137,7 +1190,7 @@ export type Attack = Message<"failcity.v1.Attack"> & {
  * Use `create(AttackSchema)` to create a new message.
  */
 export const AttackSchema: GenMessage<Attack> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 39);
+  messageDesc(file_failcity_v1_game, 41);
 
 /**
  * Rulebook is what every player may read before a match.
@@ -1176,7 +1229,7 @@ export type Rulebook = Message<"failcity.v1.Rulebook"> & {
  * Use `create(RulebookSchema)` to create a new message.
  */
 export const RulebookSchema: GenMessage<Rulebook> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 40);
+  messageDesc(file_failcity_v1_game, 42);
 
 /**
  * @generated from message failcity.v1.RulebookAttack
@@ -1223,7 +1276,7 @@ export type RulebookAttack = Message<"failcity.v1.RulebookAttack"> & {
  * Use `create(RulebookAttackSchema)` to create a new message.
  */
 export const RulebookAttackSchema: GenMessage<RulebookAttack> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 41);
+  messageDesc(file_failcity_v1_game, 43);
 
 /**
  * @generated from message failcity.v1.RulebookTool
@@ -1245,7 +1298,7 @@ export type RulebookTool = Message<"failcity.v1.RulebookTool"> & {
  * Use `create(RulebookToolSchema)` to create a new message.
  */
 export const RulebookToolSchema: GenMessage<RulebookTool> = /*@__PURE__*/
-  messageDesc(file_failcity_v1_game, 42);
+  messageDesc(file_failcity_v1_game, 44);
 
 /**
  * @generated from enum failcity.v1.Role

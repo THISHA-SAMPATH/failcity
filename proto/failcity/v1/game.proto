@@ -25,6 +25,8 @@ message ClientMessage {
     // These two need no id and get no answer.
     NeedPicture need_picture = 11;
     StillHere still_here = 12;
+    Rematch rematch = 13;
+    Feedback feedback = 14;
   }
 }
 
@@ -56,6 +58,16 @@ message Settings {
 message Start {}
 
 message Leave {}
+
+// Rematch takes everybody back to the lobby after a match. Only the host can.
+message Rematch {}
+
+// Feedback answers the two questions after a match.
+message Feedback {
+  // From 1 to 5.
+  uint32 fun = 1;
+  bool play_again = 2;
+}
 
 message Act {
   ActKind kind = 1;

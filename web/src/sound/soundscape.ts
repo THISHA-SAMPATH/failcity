@@ -3,7 +3,7 @@ import { named } from "../text";
 import { cuesOf, humOf } from "./cues";
 import { Synth } from "./synth";
 
-const mutedKey = "failcity.muted";
+export const mutedKey = "failcity.muted";
 const captionFor = 3500; // ms
 
 export interface Heard {

@@ -1,10 +1,13 @@
 import type { Sound } from "./cues";
 
+/** City Rescue has one sound more than the match. */
+export type Heard = Sound | "siren";
+
 /** One note: its pitch, and where it glides to. Times are in seconds. */
 type Note = readonly [from: number, to: number, at: number, length: number];
 
 // Calm and short. Bad news falls, good news rises.
-const notes: Record<Sound, readonly Note[]> = {
+const notes: Record<Heard, readonly Note[]> = {
   start: [[262, 262, 0, 0.3], [392, 392, 0.15, 0.5]],
   "power-out": [[160, 30, 0, 0.7]],
   "power-back": [[110, 220, 0, 0.6], [330, 330, 0.4, 0.5]],
@@ -19,6 +22,7 @@ const notes: Record<Sound, readonly Note[]> = {
   call: [[659, 659, 0, 0.09], [784, 784, 0.1, 0.16]],
   "last-minute": [[523, 523, 0, 0.3], [523, 523, 0.5, 0.5]],
   won: [[262, 262, 0, 0.3], [330, 330, 0.2, 0.3], [392, 392, 0.4, 0.3], [523, 523, 0.6, 0.9]],
+  siren: [[440, 660, 0, 0.3], [660, 440, 0.3, 0.3], [440, 660, 0.6, 0.3], [660, 440, 0.9, 0.35]],
   lost: [[330, 330, 0, 0.35], [262, 262, 0.3, 0.35], [196, 185, 0.6, 1]],
 };
 
@@ -69,7 +73,7 @@ export class Synth {
     }
   }
 
-  play(sound: Sound) {
+  play(sound: Heard) {
     // Two events in one moment are heard one after the other.
     const start = Math.max(this.#ctx.currentTime, this.#free);
     this.#free = start + 0.18;

@@ -8,6 +8,12 @@ linters:
     - misspell
     - noctx
     - revive
+  exclusions:
+    rules:
+      # Tests need random play that can be repeated from its seed.
+      - path: _test\.go
+        linters: [gosec]
+        text: G404
 formatters:
   enable:
     - gofmt

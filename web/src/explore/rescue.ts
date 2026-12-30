@@ -1,5 +1,6 @@
 import { cards } from "../cards";
 import { cases, type Case } from "./cases";
+import { dice, mix } from "./dice";
 import { places } from "./plan";
 
 // City Rescue is a small game for one player. It has its own simple rules and
@@ -36,21 +37,9 @@ const leaving = (level: number) => [40, 50, 45, 55, 45][level - 1] ?? 45 + (leve
 const easy = ["pull-the-plug", "expired-badge"];
 const medium = [...easy, "bad-update", "rush-hour"];
 
-/** Numbers from 0 to 1 that depend only on the seed. */
-function dice(seed: number): () => number {
-  let s = Math.imul(seed + 1, 0x9e3779b1) >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let x = Math.imul(s ^ (s >>> 15), s | 1);
-    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-    return ((x ^ (x >>> 14)) >>> 0) / 2 ** 32;
-  };
-}
-
 export function begin(level: number, seed: number): Rescue {
   const roll = dice(seed * 31 + level);
-  const mixed = <T,>(all: readonly T[]): T[] =>
-    all.map((x) => ({ x, k: roll() })).sort((a, b) => a.k - b.k).map(({ x }) => x);
+  const mixed = <T,>(all: readonly T[]) => mix(all, roll);
   const pool = level === 1 ? easy : level === 2 ? medium : cases.map((c) => c.attack);
   const broken = mixed(cases.filter((c) => pool.includes(c.attack)));
   const where = mixed(places.map((p) => p.id));

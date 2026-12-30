@@ -33,20 +33,21 @@ function guideNumbers(): Cards {
   };
 }
 
-// The faults for City Rescue. Those on a road stay away, because a road tells
-// who needs whom, and so does Fog, which only looking can end.
-function rescueCases(): Case[] {
-  const lines = attacks.split("\n").filter((l) => l.includes("target: district") && !l.includes("hides_readings"));
+// The faults for the games in the 3D city. Those on a road stay away, because a
+// road tells who needs whom.
+function cityCases(): Case[] {
+  const lines = attacks.split("\n").filter((l) => l.includes("target: district"));
   return lines.map((line) => {
     const one = (name: string) => new RegExp(`[{ ]${name}: ([a-z-]+)`).exec(line)?.[1] ?? "";
     const many = (name: string) => new RegExp(` ${name}: \\[([a-z, -]*)\\]`).exec(line)?.[1]?.split(", ") ?? [];
-    return { attack: one("id"), tools: many("fixed_by"), symptom: one("symptom"), readings: many("readings"), logs: many("logs") };
+    const lasts = Number(/ duration_seconds: (\d+)/.exec(line)?.[1]);
+    return { ...(lasts > 0 && { seconds: lasts }), attack: one("id"), tools: many("fixed_by"), symptom: one("symptom"), readings: many("readings"), logs: many("logs") };
   });
 }
 
 export default defineConfig({
   plugins: [react()],
-  define: { __CARDS__: JSON.stringify(guideNumbers()), __CASES__: JSON.stringify(rescueCases()) },
+  define: { __CARDS__: JSON.stringify(guideNumbers()), __CASES__: JSON.stringify(cityCases()) },
   server: {
     host: "127.0.0.1",
     // locales/ sits beside web/ because the servers will read it too.

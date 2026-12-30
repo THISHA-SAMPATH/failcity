@@ -16,6 +16,7 @@ import {
 import { Meter } from "../city/meter";
 import { Inside } from "./inside";
 import { Outside } from "./outside";
+import type { Keeper } from "./breaker";
 import { places } from "./plan";
 import { advance, repairs, type Repair } from "./repair";
 import { Rig } from "./rig";
@@ -30,6 +31,8 @@ const rest = 30; // seconds without a touch until the traffic stops
 const walkIn = 900; // ms on the way to the door
 const fade = 0.8; // seconds for a light to go out
 const comeBack = 1.8;
+/** How much light each attack leaves. */
+const leaves: Record<string, number> = { "pull-the-plug": 0.45, "rush-hour": 0.75, "bad-update": 0.3, "slow-leak": 0.4, "empty-shelves": 0.6, "expired-badge": 0.3, echo: 0.6, fog: 1 };
 
 /**
  * Explorer draws the city and moves the camera. The page around it holds the
@@ -66,6 +69,8 @@ export class Explorer {
   #flowing = false;
   #meter: Meter | undefined;
   #playing = false;
+  /** What was done to each district, and when. */
+  #strikes = new Map<string, Map<string, number>>();
   #job: { rig: Rig; kind: Repair; far: number; done: () => void } | undefined;
 
   constructor(host: HTMLElement) {
@@ -129,6 +134,8 @@ export class Explorer {
           this.#rooms.set(id, r);
         }
         r.light(this.#fails.get(id)?.now ?? 1);
+        r.strike(this.#strikes.get(id) ?? new Map(), this.#time);
+        r.move(this.#time);
         this.#room = r;
         this.#place = id;
         // The tools take the lower half of a phone, so the room moves up.
@@ -143,9 +150,38 @@ export class Explorer {
   }
 
   fail(id: string, down: boolean) {
+    this.#dim(id, Number(!down));
+  }
+
+  /** Shows all that a Breaker has done to a district. */
+  strike(id: string, attacks: readonly string[]) {
+    const old = this.#strikes.get(id);
+    const all = new Map(attacks.map((a) => [a, old?.get(a) ?? this.#time]));
+    this.#strikes.set(id, all);
+    this.#outside.strike(id, all);
+    if (this.#place === id) this.#room?.strike(all, this.#time);
+    // Without motion an attack is there at once, as it looks a moment later.
+    if (this.#still.matches) this.#time += 3;
+    this.#dim(id, Math.min(1, ...attacks.map((a) => leaves[a] ?? 0)));
+  }
+
+  /** Sends the computer Keepers to their places. */
+  keepers(all: readonly Keeper[]) {
+    this.#outside.drones.aim(
+      all.map((k, i) => {
+        const spot = this.#outside.spots[k.place] ?? new Vector3((i - 0.5) * 14, 12, 0);
+        // Beside the name of the place, on the side of the park.
+        return { spot: new Vector3(spot.x * 0.86, spot.y + 5, spot.z * 0.86).add(new Vector3(i * 5, 0, 0)), busy: k.does === "mend" };
+      }),
+      this.#still.matches,
+    );
+    this.touch();
+  }
+
+  #dim(id: string, goal: number) {
     const now = this.#fails.get(id)?.now ?? 1;
-    this.#fails.set(id, { now: this.#still.matches ? Number(!down) : now, goal: Number(!down) });
-    if (this.#still.matches) this.#light(id, Number(!down));
+    this.#fails.set(id, { now: this.#still.matches ? goal : now, goal });
+    if (this.#still.matches) this.#light(id, goal);
     this.touch();
   }
 
@@ -266,7 +302,7 @@ export class Explorer {
     if (!p) return this.#overview();
     // From the middle of the city, where the doors look.
     const top = this.#outside.spots[id]?.y ?? 0;
-    return { x: p.x, y: top * 0.3, z: p.z, yaw: p.angle + Math.PI + 0.35, pitch: 0.42, distance: this.#wide(Math.max(46, top * 2.1), 15.5) };
+    return { x: p.x, y: top * 0.3 - (this.#playing ? 4 : 0), z: p.z, yaw: p.angle + Math.PI + 0.35, pitch: 0.42, distance: this.#wide(Math.max(46, top * 2.1), 15.5) * (this.#playing ? 1.12 : 1) };
   }
 
   #fly(goal: View) {
@@ -396,7 +432,16 @@ export class Explorer {
         if (!beside && l.y > o.y - o.h - 4) l.y = o.y - o.h - 4;
       }
       // Below the bar at the top.
-      l.y = Math.max(l.y, (this.#playing ? 122 : 64) + l.h);
+      const top = (this.#playing ? 122 : 64) + l.h;
+      if (l.y < top) {
+        l.y = top;
+        // No room above, so it goes beside the one that it would cover.
+        for (const o of labels.slice(0, i)) {
+          const apart = (l.w + o.w) / 2 + 4;
+          if (Math.abs(l.x - o.x) >= apart || Math.abs(l.y - o.y) >= (l.h + o.h) / 2) continue;
+          l.x = o.x - apart > l.w / 2 ? o.x - apart : o.x + apart;
+        }
+      }
       l.e.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px) translate(-50%, -100%)`;
     });
   }

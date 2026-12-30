@@ -74,7 +74,7 @@ export class Accident {
     for (let i = 0; i < people.count; i++) {
       const life = (time * (home ? 0.22 : 0.09) + scatter(i + 7)) % 1;
       const along = home ? 1 - life : life;
-      const seen = Math.min(1, along * 12, (1 - along) * 6) * (home ? Math.min(1, homeFor - mended) : bad);
+      const seen = Math.min(1, along * 12, (1 - along) * 6) * (home ? Math.min(1, homeFor - mended) : Math.min(1, bad * 2.5));
       put(people, i, way.x + (scatter(i * 3) - 0.5) * 3, -this.group.position.y + 0.9 + Math.abs(Math.sin(time * 7 + i)) * 0.25, -this.group.position.z + way.from + along * (way.to - way.from), seen);
     }
     people.instanceMatrix.needsUpdate = true;

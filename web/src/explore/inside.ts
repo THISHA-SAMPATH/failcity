@@ -20,6 +20,7 @@ import { colours, districts } from "../city/buildings";
 import { Accident } from "./effects";
 import { Model, scatter, type Built } from "./model";
 import { room, rooms, type Thing } from "./plan";
+import { Strikes } from "./strikes";
 
 const metal = 0x8fa5a3;
 const pale = 0xdfe8e5;
@@ -178,6 +179,7 @@ export class Inside {
   #lamps: InstancedMesh;
   #shaking: Object3D[] = [];
   #accident = new Accident(0.42, 1.2);
+  #strikes = new Strikes({ wide: 9, top: room.height, way: { x: 0, from: -3, to: 6 }, door: { w: 3, h: 3 }, room: true });
   #sun = new DirectionalLight(0xffecd0, 1.7);
   #sky = new HemisphereLight(0xe4f2f4, 0x4a6066, 1.9);
   #lit = 1;
@@ -239,7 +241,7 @@ export class Inside {
     }
     this.scene.add(this.#lamps);
     if (servers) this.#accident.group.position.set(servers.x + 1.78, servers.h, servers.z);
-    this.scene.add(this.#accident.group);
+    this.scene.add(this.#accident.group, this.#strikes.group);
     this.scene.updateMatrixWorld(true);
     this.move(0);
   }
@@ -252,8 +254,13 @@ export class Inside {
     this.#sky.color.set(0xe4f2f4).lerp(alarm, (1 - lit) * 0.45);
   }
 
+  strike(attacks: ReadonlyMap<string, number>, time: number) {
+    this.#strikes.set(attacks, time);
+  }
+
   move(time: number) {
     if (this.#lit === 1) this.#motions.forEach((f) => { f(time); });
+    this.#strikes.move(time);
     this.#accident.move(time, 1 - this.#lit);
     const shake = this.#lit < 0.5 ? Math.sin(time * 47) * 0.035 : 0;
     for (const x of this.#shaking) x.position.y = Math.abs(shake);

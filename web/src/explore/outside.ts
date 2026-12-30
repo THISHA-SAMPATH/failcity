@@ -26,9 +26,11 @@ import {
 } from "three";
 
 import { colours, districts } from "../city/buildings";
+import { Drones } from "./drones";
 import { Accident } from "./effects";
 import { Built, Model, scatter } from "./model";
 import { away as middleAway, coast, homes, places, plotSize, railway, ringRoads, streets } from "./plan";
+import { Strikes } from "./strikes";
 
 const sky = 0x1d4650;
 const road = 0x2b4248;
@@ -182,6 +184,8 @@ export class Outside {
   /** When each district came back. */
   #back: Record<string, number> = {};
   #time = 0;
+  #strikes: Record<string, Strikes> = {};
+  readonly drones = new Drones();
 
   constructor() {
     const { scene } = this;
@@ -200,6 +204,7 @@ export class Outside {
     this.#sky(dot);
     this.#land(dot);
     for (const place of places) this.#district(place);
+    scene.add(this.drones.group);
 
     this.#cars = new InstancedMesh(new BoxGeometry(1.1, 0.9, 2.2), new MeshLambertMaterial(), 22);
     const paints = [0xeef4f1, 0x7fb6c9, 0xd2526f, 0x9aa2c6, 0x8a9b9f];
@@ -312,6 +317,9 @@ export class Outside {
     const accident = new Accident(1, plan.top * 0.3 + 1.5, { x: door.x, from: door.z + 0.5, to: middleAway - 17 });
     accident.group.position.set(0, plan.top * 0.7, 0);
     this.#accidents[id] = accident;
+    const strikes = new Strikes({ wide: plotSize / 2, top: plan.top, way: { x: door.x, from: door.z + 0.5, to: middleAway - 17 }, door, room: false });
+    this.#strikes[id] = strikes;
+    group.add(strikes.group);
     group.add(accident.group);
     this.scene.add(group);
     group.updateMatrixWorld(true);
@@ -335,9 +343,15 @@ export class Outside {
     this.#built[id]?.light(lit);
   }
 
+  strike(id: string, attacks: ReadonlyMap<string, number>) {
+    this.#strikes[id]?.set(attacks, this.#time);
+  }
+
   /** Cars, trains and steam at a moment, in seconds. */
   move(time: number) {
+    this.drones.move(time, time - this.#time);
     this.#time = time;
+    for (const s of Object.values(this.#strikes)) s.move(time);
     for (const [id, a] of Object.entries(this.#accidents)) a.move(time, 1 - (this.#lit[id] ?? 1), time - (this.#back[id] ?? -Infinity));
     const at = new Vector3();
     const q = new Quaternion();

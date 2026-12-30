@@ -48,6 +48,9 @@ export function Home({ game, state }: { game: Game; state: GameState }) {
       <h1 className="logo">{t("app.title")}</h1>
       <p>{t("app.tagline")}</p>
       <div className="doors">
+        <button className="next" disabled={explore.say === "explore.loading"} onClick={() => { open("daily"); }}>
+          {t("daily.title")}
+        </button>
         <button className="next" disabled={explore.say === "explore.loading"} onClick={() => { open("rescue"); }}>
           {t("rescue.title")}
         </button>

@@ -4,6 +4,8 @@ import { monitors, places, rooms } from "./plan";
 import { Play } from "./play";
 import { read } from "./progress";
 import { Attacks, RaidEnd } from "./BreakerPanel";
+import { Daily } from "./DailyPanel";
+import { today } from "./daily";
 import { can, seconds, type Keeper } from "./breaker";
 import { Raider } from "./raider";
 import { End, Levels, Orders, People, Stars } from "./RescuePanel";
@@ -13,9 +15,9 @@ import { Explorer } from "./explorer";
 import { gestures } from "./gestures";
 import { named, t } from "../text";
 
-export type Way = "look" | "rescue" | "breaker";
+export type Way = "look" | "daily" | "rescue" | "breaker";
 
-/** The city to walk through without a match, and the two games for one player in it. */
+/** The city to walk through without a match, and the games for one player in it. */
 export function Explore({ way, onClose, onFail }: { way: Way; onClose: () => void; onFail: () => void }) {
   const view = useRef<HTMLDivElement>(null);
   const explorer = useRef<Explorer>(undefined);
@@ -51,14 +53,15 @@ export function Explore({ way, onClose, onFail }: { way: Way; onClose: () => voi
       setInside(true);
     });
   };
-  const start = (level: number) => {
+  const start = (level = 1) => {
     down.forEach((d) => explorer.current?.fail(d, false));
     setDown([]);
     setPicked("");
     setDenied(false);
     visit("");
     const seed = Math.floor(Math.random() * 1e6);
-    if (choosing === "breaker") raider.start(level, seed);
+    if (choosing === "daily") play.startDay(today(new Date()));
+    else if (choosing === "breaker") raider.start(level, seed);
     else play.start(level, seed);
   };
   // A game ends here, and its levels are shown again.
@@ -170,12 +173,12 @@ export function Explore({ way, onClose, onFail }: { way: Way; onClose: () => voi
   return (
     <main className="explore">
       <div className={walking ? "world walking" : "world"} ref={view}>
-        {!place && places.map(({ id }) => (
+        {!place && (choosing === "look" || playing) && places.map(({ id }) => (
           <button key={id} className={(game && troubles(game).some((x) => x.place === id)) ?? raid?.faults.some((f) => f.place === id) ? "spot alarm" : raid && picked && can(raid, id, picked) ? "spot clue" : "spot"} data-spot={id} onClick={() => { choose(id); }}>
             {named(`district.${id}`)}
           </button>
         ))}
-        {place && !inside && !walking && (
+        {place && !inside && !walking && (choosing === "look" || playing) && (
           <button className="spot enter" data-spot="door" onClick={enter}>
             {t("explore.enter")}
           </button>
@@ -206,7 +209,9 @@ export function Explore({ way, onClose, onFail }: { way: Way; onClose: () => voi
         </div>
       )}
       <div className="explore-words">
-        {game?.end ? (
+        {choosing === "daily" && (!game || game.end) ? (
+          <Daily game={game} practice={play.practice} onPlay={() => { start(); }} onClose={() => { quit(); setChoosing("look"); }} />
+        ) : game?.end ? (
           <End game={game} onPlay={start} onClose={quit} />
         ) : raid?.end ? (
           <RaidEnd raid={raid} onPlay={start} onClose={quit} />
@@ -232,7 +237,7 @@ export function Explore({ way, onClose, onFail }: { way: Way; onClose: () => voi
             onTool={(id) => { setThing(""); play.use(place, id); }}
             onHelp={() => { explorer.current?.help(); }}
           />
-        ) : choosing !== "look" ? (
+        ) : choosing === "rescue" || choosing === "breaker" ? (
           <Levels game={choosing} won={read(localStorage, choosing === "breaker" ? raider.key : play.key)} onPlay={start} onClose={() => { setChoosing("look"); }} />
         ) : (
           <>
@@ -253,6 +258,7 @@ export function Explore({ way, onClose, onFail }: { way: Way; onClose: () => voi
             )}
             {!place && (
               <div className="alarms">
+                <button onClick={() => { setChoosing("daily"); }}>{t("daily.title")}</button>
                 <button onClick={() => { setChoosing("rescue"); }}>{t("rescue.title")}</button>
                 <button onClick={() => { setChoosing("breaker"); }}>{t("breaker.title")}</button>
               </div>

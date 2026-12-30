@@ -108,6 +108,13 @@ function Cause({ x }: { x: Trouble }) {
   return t("rescue.cause", { attack: named(`attack.${x.case.attack}.name`), real: named(`attack.${x.case.attack}.real_name`) });
 }
 
+/** What was broken, and what helps. */
+export function Causes({ game }: { game: Rescue }) {
+  return game.troubles.filter((x) => x.at <= game.time).map((x) => (
+    <li key={x.place}><b>{named(`district.${x.place}`)}:</b> <Cause x={x} /> {t("rescue.helps", { tool: named(`tool.${x.case.tools[0] ?? ""}.name`) })}</li>
+  ));
+}
+
 export function End({ game, onPlay, onClose }: { game: Rescue; onPlay: (level: number) => void; onClose: () => void }) {
   const won = game.end === "won";
   return (
@@ -115,11 +122,7 @@ export function End({ game, onPlay, onClose }: { game: Rescue; onPlay: (level: n
       <div role="status">
         <h2>{t(won ? "rescue.won" : "rescue.lost")} {won && <Stars count={stars(game)} />}</h2>
         <p>{won ? t("rescue.saved", { n: Math.round(game.people).toLocaleString("en"), s: Math.round(game.time) }) : t("rescue.left")}</p>
-        <ul className="clues">
-          {game.troubles.filter((x) => x.at <= game.time).map((x) => (
-            <li key={x.place}><b>{named(`district.${x.place}`)}:</b> <Cause x={x} /> {t("rescue.helps", { tool: named(`tool.${x.case.tools[0] ?? ""}.name`) })}</li>
-          ))}
-        </ul>
+        <ul className="clues"><Causes game={game} /></ul>
       </div>
       <div className="alarms">
         {won && <button className="next" onClick={() => { onPlay(game.level + 1); }}>{t("rescue.next")}</button>}

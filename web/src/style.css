@@ -253,6 +253,8 @@ kbd, .keys { display: none; }
 .stars { color: var(--lamp); letter-spacing: 0.05em; }
 .stars i { color: #7c9698; font-style: normal; }
 .next .stars, .next .stars i { color: #5b7376; }
+.shared { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.shared pre { flex: 1 0 100%; margin: 0; padding: 0.5rem 0.7rem; background: var(--dark); border-radius: 4px; font: inherit; white-space: pre-wrap; }
 .levels { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); max-height: 30dvh; overflow-y: auto; padding-bottom: 4px; }
 .explore-words .levels button, .explore-words .tools-here button { width: 100%; }
 .tools-here { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }

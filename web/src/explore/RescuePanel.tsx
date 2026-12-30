@@ -1,7 +1,9 @@
+import type { ReactNode } from "react";
+
 import { cards } from "../cards";
 import { named, t } from "../text";
 import { monitors } from "./plan";
-import { open, starsFrom, stars, worth, type Rescue, type Trouble } from "./rescue";
+import { open, stars, type Rescue, type Trouble } from "./rescue";
 import { repairs } from "./repair";
 
 export function Stars({ count }: { count: number }) {
@@ -14,11 +16,11 @@ export function Stars({ count }: { count: number }) {
 }
 
 /** The levels that can be played: those that were won, and the next one. */
-export function Levels({ won, onPlay, onClose }: { won: readonly number[]; onPlay: (level: number) => void; onClose: () => void }) {
+export function Levels({ game, won, onPlay, onClose }: { game: "rescue" | "breaker"; won: readonly number[]; onPlay: (level: number) => void; onClose: () => void }) {
   return (
     <>
-      <h2>{t("rescue.title")}</h2>
-      <p>{t("rescue.how")}</p>
+      <h2>{t(`${game}.title`)}</h2>
+      <p>{t(`${game}.how`)}</p>
       <ul className="levels">
         {[...won, 0].map((n, i) => (
           <li key={i}>
@@ -33,16 +35,16 @@ export function Levels({ won, onPlay, onClose }: { won: readonly number[]; onPla
   );
 }
 
-/** How many people are still here, and what that is worth. */
-export function People({ game }: { game: Rescue }) {
+/** How many people are still here, with marks where something is won. */
+export function People({ count, marks, children }: { count: number; marks: readonly number[]; children: ReactNode }) {
   const share = (n: number) => `${String((n / cards.start) * 100)}%`;
-  const people = Math.round(game.people);
+  const people = Math.round(count);
   return (
     <div className="saved">
-      <b>{t("rescue.people", { n: people.toLocaleString("en") })} <Stars count={worth(game.people)} /></b>
+      <b>{t("rescue.people", { n: people.toLocaleString("en") })} {children}</b>
       <div role="meter" aria-label={t("rescue.meter")} aria-valuemin={0} aria-valuemax={cards.start} aria-valuenow={people}>
-        <i style={{ width: share(game.people) }} />
-        {starsFrom.map((n) => <u key={n} style={{ left: share(n) }} />)}
+        <i style={{ width: share(count) }} />
+        {marks.map((n) => <u key={n} style={{ left: share(n) }} />)}
       </div>
     </div>
   );

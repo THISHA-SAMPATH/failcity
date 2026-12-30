@@ -257,6 +257,15 @@ kbd, .keys { display: none; }
 .explore-words .levels button, .explore-words .tools-here button { width: 100%; }
 .tools-here { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
 .tools-here small { font-weight: 400; }
+.explore-words .tools-here button[aria-pressed="true"] { background: var(--lamp); color: var(--deep); }
+/* On a phone the city needs the room. The tip is told once a card is chosen. */
+@media (width < 40rem) { .attacks small { display: none; } }
+.left { float: right; }
+.energy { display: flex; align-items: center; gap: 0.6rem; }
+.energy div { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.energy i { height: 0.6rem; background: var(--concrete); border-radius: 2px; }
+.energy .full { background: var(--breaker); }
+.used { columns: 2 9rem; }
 .alarms { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .clues { list-style: disc; padding-left: 1.2rem; }
 @media (prefers-reduced-motion: reduce) { .curtain, .walking .curtain { transition: none; } }

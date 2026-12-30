@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { useState, type ComponentType } from "react";
 
 import type { Game, GameState } from "../game/game";
+import type { Way } from "../explore/Explore";
 import { CityArt } from "../city/CityArt";
 import { DistrictsSchema, State } from "../gen/failcity/v1/game_pb";
 import { named, t } from "../text";
@@ -14,24 +15,24 @@ const evening = create(DistrictsSchema, {
 });
 const picture = { subscribe: () => () => undefined, view: () => ({ tick: 0, districts: evening }) };
 
-type City = ComponentType<{ rescue: boolean; onClose: () => void; onFail: () => void }>;
+type City = ComponentType<{ way: Way; onClose: () => void; onFail: () => void }>;
 
 export function Home({ game, state }: { game: Game; state: GameState }) {
-  const [explore, setExplore] = useState<{ City?: City; rescue?: boolean; say: "" | "explore.loading" | "explore.failed" }>({ say: "" });
+  const [explore, setExplore] = useState<{ City?: City; way?: Way; say: "" | "explore.loading" | "explore.failed" }>({ say: "" });
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const busy = state.link !== "off";
   // The 3D part is bigger than the rest of the game, so only those who want to
   // walk through the city load it.
-  const open = (rescue: boolean) => {
+  const open = (way: Way) => {
     setExplore({ say: "explore.loading" });
     import("../explore/Explore").then(
-      ({ Explore }) => { setExplore({ City: Explore, rescue, say: "" }); },
+      ({ Explore }) => { setExplore({ City: Explore, way, say: "" }); },
       () => { setExplore({ say: "explore.failed" }); },
     );
   };
   if (explore.City) {
-    return <explore.City rescue={explore.rescue === true} onClose={() => { setExplore({ say: "" }); }} onFail={() => { setExplore({ say: "explore.failed" }); }} />;
+    return <explore.City way={explore.way ?? "look"} onClose={() => { setExplore({ say: "" }); }} onFail={() => { setExplore({ say: "explore.failed" }); }} />;
   }
   return (
     <main className="page">
@@ -47,10 +48,13 @@ export function Home({ game, state }: { game: Game; state: GameState }) {
       <h1 className="logo">{t("app.title")}</h1>
       <p>{t("app.tagline")}</p>
       <div className="doors">
-        <button className="next" disabled={explore.say === "explore.loading"} onClick={() => { open(true); }}>
+        <button className="next" disabled={explore.say === "explore.loading"} onClick={() => { open("rescue"); }}>
           {t("rescue.title")}
         </button>
-        <button disabled={explore.say === "explore.loading"} onClick={() => { open(false); }}>
+        <button className="next" disabled={explore.say === "explore.loading"} onClick={() => { open("breaker"); }}>
+          {t("breaker.title")}
+        </button>
+        <button disabled={explore.say === "explore.loading"} onClick={() => { open("look"); }}>
           {t("explore.open")}
         </button>
         <Guide />

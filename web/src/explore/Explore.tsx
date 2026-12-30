@@ -3,15 +3,20 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { monitors, places, rooms } from "./plan";
 import { Play } from "./play";
 import { read } from "./progress";
-import { End, Levels, Orders, People } from "./RescuePanel";
-import { open as troubles } from "./rescue";
+import { Attacks, RaidEnd } from "./BreakerPanel";
+import { can, seconds, type Keeper } from "./breaker";
+import { Raider } from "./raider";
+import { End, Levels, Orders, People, Stars } from "./RescuePanel";
+import { lowest, open as troubles, starsFrom, worth } from "./rescue";
 import { Solo } from "../sound/solo";
 import { Explorer } from "./explorer";
 import { gestures } from "./gestures";
 import { named, t } from "../text";
 
-/** The city to walk through without a match, and City Rescue, which is played in it. */
-export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose: () => void; onFail: () => void }) {
+export type Way = "look" | "rescue" | "breaker";
+
+/** The city to walk through without a match, and the two games for one player in it. */
+export function Explore({ way, onClose, onFail }: { way: Way; onClose: () => void; onFail: () => void }) {
   const view = useRef<HTMLDivElement>(null);
   const explorer = useRef<Explorer>(undefined);
   const [place, setPlace] = useState("");
@@ -19,11 +24,15 @@ export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose:
   const [walking, setWalking] = useState(false);
   const [thing, setThing] = useState("");
   const [down, setDown] = useState<readonly string[]>([]);
-  const [choosing, setChoosing] = useState(rescue);
+  const [choosing, setChoosing] = useState<Way>(way);
   const [sound] = useState(() => new Solo(localStorage));
   const [muted, setMuted] = useState(sound.muted);
   const [play] = useState(() => new Play(sound, localStorage));
   const game = useSyncExternalStore(play.subscribe, play.get);
+  const [raider] = useState(() => new Raider(sound, localStorage));
+  const raid = useSyncExternalStore(raider.subscribe, raider.get);
+  const [picked, setPicked] = useState("");
+  const [denied, setDenied] = useState(false);
   const trouble = game && !game.end ? troubles(game).find((x) => x.place === place) : undefined;
   const tool = inside ? trouble?.tool : undefined;
 
@@ -45,26 +54,39 @@ export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose:
   const start = (level: number) => {
     down.forEach((d) => explorer.current?.fail(d, false));
     setDown([]);
-    setChoosing(false);
+    setPicked("");
+    setDenied(false);
     visit("");
-    play.start(level, Math.floor(Math.random() * 1e6));
+    const seed = Math.floor(Math.random() * 1e6);
+    if (choosing === "breaker") raider.start(level, seed);
+    else play.start(level, seed);
   };
-  const choose = (on: boolean) => {
+  // A game ends here, and its levels are shown again.
+  const quit = () => {
     play.stop();
-    setChoosing(on);
+    raider.stop();
     visit("");
+  };
+  const strike = (id: string, attack: string) => {
+    setDenied(!raider.strike(id, attack));
+    setPicked("");
+  };
+  /** A building was chosen: to hit it, or to go there. */
+  const choose = (id: string) => {
+    if (raid && picked) strike(id, picked);
+    else visit(id);
   };
   const back = () => {
     if (inside || walking) visit(place);
     else if (place) visit("");
-    else if (game) choose(true);
-    else if (choosing && !rescue) setChoosing(false);
+    else if (game ?? raid) quit();
+    else if (choosing !== "look" && way === "look") setChoosing("look");
     else onClose();
   };
   const tap = (x: number, y: number) => {
     const hit = explorer.current?.at(x, y);
     if (hit?.kind === "place") {
-      if (hit.id !== place) visit(hit.id);
+      if (hit.id !== place) choose(hit.id);
     } else if (hit?.kind === "door") enter();
     else if (!tool) setThing(hit?.id ?? "");
   };
@@ -85,11 +107,15 @@ export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose:
       return;
     }
     explorer.current = city;
-    play.join({
-      fail: (id, broken) => { city.fail(id, broken); },
-      play: (on) => { city.play(on); },
+    const joined = {
+      fail: (id: string, broken: boolean) => { city.fail(id, broken); },
+      strike: (id: string, attacks: readonly string[]) => { city.strike(id, attacks); },
+      keepers: (all: readonly Keeper[]) => { city.keepers(all); },
+      play: (on: boolean) => { city.play(on); },
       lost: () => { now.current.visit(""); },
-    });
+    };
+    play.join(joined);
+    raider.join(joined);
     const stop = gestures(here, {
       drag: (dx, dy, x, y) => { city.drag(dx, dy, x, y); },
       move: (dx, dy) => { city.move(dx, dy); },
@@ -106,10 +132,12 @@ export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose:
       stop();
       play.stop();
       play.join(undefined);
+      raider.stop();
+      raider.join(undefined);
       sound.close();
       city.close();
     };
-  }, [play, sound]);
+  }, [play, raider, sound]);
   // Once the tool is found, the hands have work to do.
   const mended = () => {
     play.mend(place);
@@ -129,6 +157,7 @@ export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose:
 
   const name = place && named(`district.${place}`);
   const dark = down.includes(place);
+  const playing = (game && !game.end) ?? (raid && !raid.end);
   const words = thing
     ? named(`inside.${thing}.text`)
     : dark
@@ -142,7 +171,7 @@ export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose:
     <main className="explore">
       <div className={walking ? "world walking" : "world"} ref={view}>
         {!place && places.map(({ id }) => (
-          <button key={id} className={game && troubles(game).some((x) => x.place === id) ? "spot alarm" : "spot"} data-spot={id} onClick={() => { visit(id); }}>
+          <button key={id} className={(game && troubles(game).some((x) => x.place === id)) ?? raid?.faults.some((f) => f.place === id) ? "spot alarm" : raid && picked && can(raid, id, picked) ? "spot clue" : "spot"} data-spot={id} onClick={() => { choose(id); }}>
             {named(`district.${id}`)}
           </button>
         ))}
@@ -151,7 +180,7 @@ export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose:
             {t("explore.enter")}
           </button>
         )}
-        {inside && !tool && rooms[place]?.things.map(({ id }) => (
+        {inside && !tool && !raid && rooms[place]?.things.map(({ id }) => (
           <button key={id} className={trouble && (id === "servers" || id === monitors[place]) ? "spot clue" : "spot"} data-spot={id} aria-pressed={id === thing} onClick={() => { setThing(id === thing ? "" : id); }}>
             {named(`inside.${id}`)}
           </button>
@@ -159,24 +188,40 @@ export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose:
         <i className="curtain" />
       </div>
       <div className="explore-top">
-        <button onClick={back}>{t(inside ? "explore.outside" : place ? "explore.city" : game ? "rescue.stop" : "explore.home")}</button>
+        <button onClick={back}>{t(inside ? "explore.outside" : place ? "explore.city" : (game ?? raid) ? "rescue.stop" : "explore.home")}</button>
         <h1>{name || t("app.title")}</h1>
         <span className="zoom">
           <button aria-label={t("explore.further")} onClick={() => { explorer.current?.zoom(1.25); }}>−</button>
           <button aria-label={t("explore.closer")} onClick={() => { explorer.current?.zoom(0.8); }}>+</button>
         </span>
       </div>
-      {game && !game.end && (
+      {playing && (
         <div className="rescue-bar">
-          <People game={game} />
+          {game ? (
+            <People count={game.people} marks={starsFrom}><Stars count={worth(game.people)} /></People>
+          ) : (
+            <People count={raid?.people ?? 0} marks={[lowest]}><span className="left">{t("breaker.left", { s: Math.ceil(seconds - (raid?.time ?? 0)) })}</span></People>
+          )}
           <button onClick={() => { sound.mute(!muted); setMuted(!muted); }}>{t(muted ? "sound.off" : "sound.on")}</button>
         </div>
       )}
       <div className="explore-words">
-        {choosing ? (
-          <Levels won={read(localStorage)} onPlay={start} onClose={() => { setChoosing(false); }} />
-        ) : game?.end ? (
-          <End game={game} onPlay={start} onClose={() => { choose(true); }} />
+        {game?.end ? (
+          <End game={game} onPlay={start} onClose={quit} />
+        ) : raid?.end ? (
+          <RaidEnd raid={raid} onPlay={start} onClose={quit} />
+        ) : raid ? (
+          <Attacks
+            raid={raid}
+            place={place}
+            picked={picked}
+            denied={denied}
+            onPick={(id) => {
+              setDenied(false);
+              if (place) strike(place, id);
+              else setPicked(id === picked ? "" : id);
+            }}
+          />
         ) : game ? (
           <Orders
             game={game}
@@ -187,6 +232,8 @@ export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose:
             onTool={(id) => { setThing(""); play.use(place, id); }}
             onHelp={() => { explorer.current?.help(); }}
           />
+        ) : choosing !== "look" ? (
+          <Levels game={choosing} won={read(localStorage, choosing === "breaker" ? raider.key : play.key)} onPlay={start} onClose={() => { setChoosing("look"); }} />
         ) : (
           <>
             <div role="status">
@@ -204,7 +251,12 @@ export function Explore({ rescue, onClose, onFail }: { rescue: boolean; onClose:
                 {t(dark ? "explore.mend" : "explore.fail")}
               </button>
             )}
-            {!place && <button onClick={() => { setChoosing(true); }}>{t("rescue.title")}</button>}
+            {!place && (
+              <div className="alarms">
+                <button onClick={() => { setChoosing("rescue"); }}>{t("rescue.title")}</button>
+                <button onClick={() => { setChoosing("breaker"); }}>{t("breaker.title")}</button>
+              </div>
+            )}
           </>
         )}
       </div>

@@ -14,6 +14,8 @@ export interface Trouble {
   choices: readonly string[];
   /** The tool that helps, once the player has found it. */
   tool?: string;
+  /** How many wrong tools were tried. */
+  wrong: number;
   mended: boolean;
 }
 
@@ -49,7 +51,7 @@ export function begin(level: number, seed: number): Rescue {
   const troubles = broken.slice(0, count).map((c, i): Trouble => {
     const good = mixed(c.tools).slice(0, 1);
     const bad = mixed(tools.filter((x) => !c.tools.includes(x))).slice(0, level < 3 ? 2 : 3);
-    return { place: where[i] ?? "", case: c, at: i * apart, choices: mixed([...good, ...bad]), mended: false };
+    return { place: where[i] ?? "", case: c, at: i * apart, choices: mixed([...good, ...bad]), wrong: 0, mended: false };
   });
   return { level, time: 0, people: cards.start, lockedUntil: 0, troubles };
 }
@@ -70,7 +72,7 @@ const change = (r: Rescue, place: string, by: Partial<Trouble>) => r.troubles.ma
 export function tryTool(r: Rescue, place: string, tool: string): Rescue {
   const x = open(r).find((o) => o.place === place);
   if (r.end || !x || x.tool || r.time < r.lockedUntil || !x.choices.includes(tool)) return r;
-  if (!x.case.tools.includes(tool)) return { ...r, lockedUntil: r.time + cards.lockSeconds };
+  if (!x.case.tools.includes(tool)) return { ...r, lockedUntil: r.time + cards.lockSeconds, troubles: change(r, place, { wrong: x.wrong + 1 }) };
   return { ...r, troubles: change(r, place, { tool }) };
 }
 

@@ -26,13 +26,13 @@ export abstract class Runner<G extends Game> {
   protected game: G | undefined;
   protected city: City | undefined;
   protected ears: { play: (s: Heard) => void };
-  #storage: Kept;
+  protected storage: Kept;
   #listeners = new Set<() => void>();
   #timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(ears: { play: (s: Heard) => void }, storage: Kept) {
     this.ears = ears;
-    this.#storage = storage;
+    this.storage = storage;
   }
 
   /** The name under which the stars are kept. */
@@ -80,6 +80,11 @@ export abstract class Runner<G extends Game> {
     this.#tell();
   }
 
+  /** Writes down how a game ended. */
+  protected keep(game: G) {
+    if (game.end === "won") save(this.storage, this.key, game.level, this.stars(game));
+  }
+
   protected go(next: G) {
     const old = this.game;
     if (next === old) return;
@@ -89,8 +94,8 @@ export abstract class Runner<G extends Game> {
       clearInterval(this.#timer);
       this.city?.play(false);
       this.ears.play(next.end);
-      if (next.end === "won") save(this.#storage, this.key, next.level, this.stars(next));
-      else this.city?.lost();
+      this.keep(next);
+      if (next.end === "lost") this.city?.lost();
     }
     this.#tell();
   }

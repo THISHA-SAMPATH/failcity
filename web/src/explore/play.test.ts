@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Play } from "./play";
+import { read } from "./daily";
 import { open } from "./rescue";
 
 const calls: string[] = [];
@@ -96,4 +97,38 @@ test("too many people leave, and the city stays dark until the next try", () => 
   calls.length = 0;
   play.start(1, 1);
   expect(calls[0]).toBe(`mend ${place}`);
+});
+
+test("the first try of a day is kept, and practice changes nothing", () => {
+  const finish = () => {
+    while (!now().end) {
+      if (open(now()).length > 0) solve();
+      else vi.advanceTimersByTime(500);
+    }
+  };
+  play.startDay("2026-12-30");
+  expect(play.practice).toBe(false);
+  finish();
+  const first = read(storage);
+  expect(first).toMatchObject({ day: "2026-12-30", end: "won", stars: 3 });
+  play.startDay("2026-12-30");
+  expect(play.practice).toBe(true);
+  vi.advanceTimersByTime(200_000);
+  expect(now().end).toBe("lost");
+  expect(read(storage)).toEqual(first);
+  // It is no level of City Rescue, and a level is no daily one.
+  expect(kept.has("failcity.rescue")).toBe(false);
+  play.start(1, 7);
+  solve();
+  expect(kept.get("failcity.rescue")).toBe("[3]");
+  expect(read(storage)).toEqual(first);
+});
+
+test("whoever stops the daily city has used the try", () => {
+  play.startDay("2026-12-30");
+  vi.advanceTimersByTime(2000);
+  play.stop();
+  expect(read(storage)).toMatchObject({ day: "2026-12-30", streak: 1 });
+  play.startDay("2026-12-30");
+  expect(play.practice).toBe(true);
 });

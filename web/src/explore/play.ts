@@ -1,3 +1,4 @@
+import { dailyLevel, enter, finish, seedOf } from "./daily";
 import { begin, mend, open, pass, stars, tryTool, type Rescue } from "./rescue";
 import { Runner } from "./runner";
 
@@ -7,6 +8,26 @@ export class Play extends Runner<Rescue> {
   protected begin = begin;
   protected pass = pass;
   protected stars = stars;
+  #day = "";
+  /** This day was played before, so its result stays as it is. */
+  practice = false;
+
+  override start(level: number, seed: number) {
+    this.#day = "";
+    super.start(level, seed);
+  }
+
+  /** The Daily Disaster of this day. */
+  startDay(day: string) {
+    this.practice = !enter(this.storage, day);
+    super.start(dailyLevel, seedOf(day));
+    this.#day = day;
+  }
+
+  protected override keep(game: Rescue) {
+    if (!this.#day) super.keep(game);
+    else if (!this.practice) finish(this.storage, this.#day, game);
+  }
 
   use(place: string, tool: string) {
     if (!this.game) return;

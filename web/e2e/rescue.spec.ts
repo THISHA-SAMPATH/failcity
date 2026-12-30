@@ -14,7 +14,7 @@ async function begin(page: Page, dice: number, reducedMotion: "reduce" | "no-pre
   await page.emulateMedia({ reducedMotion });
   await page.goto("/");
   await button(page, "City Rescue").click();
-  await expect(page.locator(".spot").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".explore canvas")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Level 1" }).click();
   await expect(words(page)).toContainText("Alarm!");
 }

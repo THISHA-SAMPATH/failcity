@@ -14,7 +14,7 @@ async function begin(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await button(page, "Be the Breaker").click();
-  await expect(spot(page, "Metro")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".explore canvas")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Level 1" }).click();
   await expect(cards(page)).toHaveCount(4);
 }

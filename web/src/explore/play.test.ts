@@ -7,6 +7,8 @@ const calls: string[] = [];
 const city = {
   fail: (id: string, down: boolean) => { calls.push(`${down ? "break" : "mend"} ${id}`); },
   play: (on: boolean) => { calls.push(on ? "alive" : "calm"); },
+  strike: () => undefined,
+  keepers: () => undefined,
   lost: () => { calls.push("leave"); },
 };
 const ears = { play: (s: string) => { calls.push(s); } };

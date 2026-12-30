@@ -110,16 +110,16 @@ test("a hand moves the lever, the wheel and the slider", () => {
 test("progress is kept, and nonsense in the storage is ignored", () => {
   const kept = new Map<string, string>();
   const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
-  expect(read(storage)).toEqual([]);
-  save(storage, 1, 2);
-  save(storage, 1, 1); // a worse try does not count
-  save(storage, 2, 3);
-  expect(read(storage)).toEqual([2, 3]);
+  expect(read(storage, "failcity.rescue")).toEqual([]);
+  save(storage, "failcity.rescue", 1, 2);
+  save(storage, "failcity.rescue", 1, 1); // a worse try does not count
+  save(storage, "failcity.rescue", 2, 3);
+  expect(read(storage, "failcity.rescue")).toEqual([2, 3]);
   for (const bad of ["{", "7", '["x"]', "[9]", "[1.5]"]) {
     kept.set("failcity.rescue", bad);
-    expect(read(storage)).toEqual([]);
+    expect(read(storage, "failcity.rescue")).toEqual([]);
   }
   const broken = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); } };
-  expect(read(broken)).toEqual([]);
-  expect(() => { save(broken, 1, 1); }).not.toThrow();
+  expect(read(broken, "x")).toEqual([]);
+  expect(() => { save(broken, "x", 1, 1); }).not.toThrow();
 });

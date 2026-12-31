@@ -54,11 +54,19 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 - People's commands and quick calls, and what the bots do, are saved before anyone sees them. What bots say is not saved.
 
 **When a match server stops**
+- Two or more match servers share one log. Each gives a sign of life in NATS twice a second. After 2 s without one, another server takes its rooms. A server that is stopped properly hands over at once.
+- Only silence that was watched counts. After a cut from NATS or a pause of its own, a server starts watching again, or both would take each other for dead.
+- The name of the owner and its rising number are in the room's snapshot, not in a second table that could disagree with the log. Taking a room means writing a snapshot right after the last record. Only one server can succeed, and the old one cannot write any more.
+- A server that has not reached NATS for 1.5 s has to prove with a write that a room is still its own before it plays on, answers or lets anybody in.
+- If NATS is away for more than 5 s, rooms pause and go on when it is back. Nobody is told goodbye, because a browser would then give up its seat.
+- The gateway has a list of match servers and asks all of them who has a room. It never reaches NATS, because it faces the internet and the log holds secrets. New rooms go to the first server that answers.
+- A match server that is silent for 2.5 s is let go by the gateway. A paused one keeps its connections open for minutes.
+- After a takeover the clock waits for the players who were there, for 5 s at most.
 - Each room has one log in NATS JetStream, and all its matches are in it. Two logs could disagree after a crash. The log holds snapshots and the ticks after them.
 - A room is saved after every change in the lobby, at the start and the end of a match, and every 10 seconds. A tick is saved if something happened, and at least once a second. So the clock may go back by one second at most.
 - Every write names the last record that it knows. A server that was overtaken is refused and lets go of the room.
 - The log holds the id of each request. A player who got no answer asks again, and it still counts once.
-- The match server reads all rooms before it lets anybody in. Otherwise a returning player would be told that the room is gone.
+- A player whose room has no owner at the moment is not refused. The connection ends without an answer, and the browser tries again. Only a room that is not in the log, or cannot be read, is refused.
 - A room comes back only if its ticks play back to the same events and the cards are the same. If not, that room is lost and the others are not.
 - Bots start afresh after a restart, and what they were about to say is lost. A person's call is not.
 - Without `NATS_URL` the log is in memory and matches are lost. The server says so when it starts. If NATS is set but cannot be reached, it does not start.

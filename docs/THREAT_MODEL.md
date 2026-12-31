@@ -27,6 +27,7 @@
 - **Other websites:** the gateway refuses pages from origins that are not listed.
 - **Injected scripts:** the website may run only its own files, and names are shown as text.
 - **Reading the log:** it holds nicknames, cards and seeds, so only the match server reaches NATS, on the same computer. Seat tokens are stored as a hash. A room is deleted when it closes, and anything left behind after a day.
+- **Asking for a room before joining:** the gateway checks that a code has six allowed letters before it goes into a header, and the match server checks it again before it asks NATS. Questions count against the same limit as wrong codes, and only the gateway sees the answer.
 - **Privacy:** the match server gets a keyed hash instead of the address. Neither addresses nor nicknames are logged.
 
 ## Accepted risks

@@ -89,7 +89,11 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 - `jsdom` and `@testing-library/react`, with the `@testing-library/dom` it needs, replace a fake browser of our own. They are for tests only.
 
 **Look and sound**
-- In a match the districts are drawn as solid models from one fixed angle, on an ordinary canvas. It needs no library and is quick on a cheap phone.
+- A match is played in the 3D city, or in a simple view with one button. A device without its own graphics chip, or one that needs more than 150 ms for a picture, starts or continues in the simple view until the player asks for 3D.
+- The 3D city of a match is told the state of each district and nothing else. A test plays all six roles and compares what it is told.
+- In 3D each building has a sign with its state and the number of clues. The clues stand beside the city, or open with a tap on a small screen, because signs with whole sentences would cover each other.
+- Repairs by hand are only for City Rescue. In a match they would slow the Fixer down and change who wins.
+- The simple view draws solid models from one fixed angle, on an ordinary canvas. It needs no library and is quick on a cheap phone.
 - Each district stands on its own land. A road between two would tell who needs whom.
 - Names, states and clues stay ordinary text, so a screen reader, a phone and a browser that cannot draw all work. The drawing never catches a tap.
 - Lamp yellow is only for light in windows. Each state also has a word and a shape.

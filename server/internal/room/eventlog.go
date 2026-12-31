@@ -12,6 +12,13 @@ type Place struct {
 	Whole uint64 // the newest snapshot
 }
 
+// ErrNoRoom means that the log has nothing about a room.
+var ErrNoRoom = errors.New("there is no such room")
+
+// ErrAway means that the log could not be reached. What was to be written may
+// be there or not.
+var ErrAway = errors.New("the log is out of reach")
+
 // ErrTaken means that somebody else has written since.
 var ErrTaken = errors.New("another server has written to this room")
 
@@ -24,9 +31,12 @@ type Log interface {
 	Append(code string, at Place, data []byte, whole bool) (Place, error)
 	// Read returns the newest snapshot and all that came after it.
 	Read(code string) ([][]byte, Place, error)
+	// Newest returns the newest snapshot alone, or ErrNoRoom.
+	Newest(code string) ([]byte, error)
 	Rooms() ([]string, error)
-	// Drop forgets a room that nobody can return to.
-	Drop(code string)
+	// Drop forgets a room that nobody can return to. What another server has
+	// written after at stays.
+	Drop(code string, at Place)
 	// Lasts reports whether the log is still there after this process.
 	Lasts() bool
 }
@@ -82,10 +92,24 @@ func (l *MemoryLog) Rooms() ([]string, error) {
 	return out, nil
 }
 
-// Drop forgets a room.
-func (l *MemoryLog) Drop(code string) {
+// Newest returns the newest snapshot.
+func (l *MemoryLog) Newest(code string) ([]byte, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	at := l.whole[code]
+	if at == 0 {
+		return nil, ErrNoRoom
+	}
+	return l.rooms[code][at-1], nil
+}
+
+// Drop forgets a room.
+func (l *MemoryLog) Drop(code string, at Place) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if at.Last < uint64(len(l.rooms[code])) {
+		return
+	}
 	delete(l.rooms, code)
 	delete(l.whole, code)
 }

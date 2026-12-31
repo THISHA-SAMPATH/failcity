@@ -1,5 +1,5 @@
 // Package natslog keeps the rooms' logs in NATS JetStream, so that they
-// outlive the match server.
+// outlive the match server and another one can go on with them.
 package natslog
 
 import (
@@ -30,6 +30,9 @@ const (
 	// No room is open for this long. It only clears up what was left behind.
 	longestStay = 24 * time.Hour
 
+	// Long enough for a paused server to be missed, not found missing.
+	signsStay = 10 * time.Minute
+
 	tryFor  = time.Second     // one attempt to reach the server
 	giveUp  = 5 * time.Second // all attempts for one record
 	tryWait = 50 * time.Millisecond
@@ -40,6 +43,7 @@ type Log struct {
 	conn   *nats.Conn
 	js     jetstream.JetStream
 	stream jetstream.Stream
+	signs  jetstream.KeyValue
 }
 
 // Open connects and waits for the server until ctx ends.
@@ -81,7 +85,15 @@ func open(ctx context.Context, url string) (*Log, error) {
 		conn.Close()
 		return nil, err
 	}
-	return &Log{conn: conn, js: js, stream: stream}, nil
+	signs, err := js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
+		// On the disk, because in memory the whole table would be gone after NATS restarts.
+		Bucket: "SERVERS", History: 1, TTL: signsStay, MaxBytes: 1 << 20, Storage: jetstream.FileStorage,
+	})
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return &Log{conn: conn, js: js, stream: stream, signs: signs}, nil
 }
 
 // Close ends the connection.
@@ -116,7 +128,7 @@ func (l *Log) Append(code string, at room.Place, data []byte, whole bool) (room.
 		}
 		select {
 		case <-ctx.Done():
-			return at, err
+			return at, fmt.Errorf("%w: %w", room.ErrAway, err)
 		case <-time.After(tryWait):
 		}
 	}
@@ -175,6 +187,29 @@ func (l *Log) Read(code string) ([][]byte, room.Place, error) {
 	return out, at, nil
 }
 
+// Newest returns the newest snapshot.
+func (l *Log) Newest(code string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), tryFor)
+	defer cancel()
+	m, err := l.stream.GetLastMsgForSubject(ctx, prefix+code)
+	if err == nil {
+		if h := m.Header.Get(wholeHeader); h != "" {
+			at, wrong := strconv.ParseUint(h, 10, 64)
+			if wrong != nil {
+				return nil, wrong
+			}
+			m, err = l.stream.GetMsg(ctx, at)
+		}
+	}
+	if errors.Is(err, jetstream.ErrMsgNotFound) {
+		return nil, room.ErrNoRoom
+	}
+	if err != nil {
+		return nil, err
+	}
+	return m.Data, nil
+}
+
 // Rooms lists the rooms that have a record.
 func (l *Log) Rooms() ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), giveUp)
@@ -192,10 +227,49 @@ func (l *Log) Rooms() ([]string, error) {
 
 // Drop forgets a room. If that fails, the room comes back empty once more
 // after a restart and is dropped then.
-func (l *Log) Drop(code string) {
+func (l *Log) Drop(code string, at room.Place) {
 	ctx, cancel := context.WithTimeout(context.Background(), tryFor)
 	defer cancel()
-	if err := l.stream.Purge(ctx, jetstream.WithPurgeSubject(prefix+code)); err != nil {
+	if err := l.stream.Purge(ctx, jetstream.WithPurgeSubject(prefix+code), jetstream.WithPurgeSequence(at.Last+1)); err != nil {
 		slog.Error("cannot clear a room's log", "err", err)
+	}
+}
+
+// Beat gives a sign of life.
+func (l *Log) Beat(server string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), tryFor)
+	defer cancel()
+	_, err := l.signs.Put(ctx, server, nil)
+	return err
+}
+
+// Beats returns the newest sign of every server.
+func (l *Log) Beats() (map[string]uint64, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), tryFor)
+	defer cancel()
+	names, err := l.signs.Keys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]uint64{}
+	for _, name := range names {
+		e, err := l.signs.Get(ctx, name)
+		if errors.Is(err, jetstream.ErrKeyNotFound) {
+			continue // it has left just now
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[name] = e.Revision()
+	}
+	return out, nil
+}
+
+// Leave takes the server's sign away.
+func (l *Log) Leave(server string) {
+	ctx, cancel := context.WithTimeout(context.Background(), tryFor)
+	defer cancel()
+	if err := l.signs.Purge(ctx, server); err != nil {
+		slog.Warn("cannot say goodbye to the other servers", "err", err)
 	}
 }

@@ -39,6 +39,10 @@ func (r *room) saved(err error) bool {
 	switch {
 	case errors.Is(err, ErrTaken):
 		r.letGo() // the room lives on, but not here
+	case errors.Is(err, ErrAway) && r.hub.log.Lasts():
+		// Whoever reaches the log first goes on from there, maybe we.
+		slog.Warn("a room has to pause", "err", err)
+		r.letGo()
 	case err != nil:
 		slog.Error("cannot save the room", "err", err)
 		r.close(ServerTrouble)
@@ -60,9 +64,9 @@ func (r *room) append(rec *logpb.Record, whole bool) error {
 }
 
 func (r *room) snapshot() (*logpb.Snapshot, error) {
-	s := &logpb.Snapshot{Phase: r.phase, Beginner: r.beginner, BotLevel: r.level}
+	s := &logpb.Snapshot{Phase: r.phase, Beginner: r.beginner, BotLevel: r.level, Owner: r.hub.name(), Number: r.number}
 	for _, p := range r.players {
-		q := &logpb.Player{Nickname: p.name, TokenHash: p.token[:], Role: roleToWire(p.role), HighestId: p.highest, Calls: p.box.heard()}
+		q := &logpb.Player{Nickname: p.name, TokenHash: p.token[:], Role: roleToWire(p.role), HighestId: p.highest, Calls: p.box.heard(), Away: p.away}
 		for _, id := range slices.Sorted(maps.Keys(p.answered)) {
 			q.Answers = append(q.Answers, &pb.Answer{Id: id, Reason: p.answered[id]})
 		}
@@ -158,52 +162,56 @@ func tallyFromLog(l *logpb.Tally) *tally {
 }
 
 // revive brings a room back from its log. Nobody is connected to it yet, so
-// bots have all the seats until the players return.
-func (h *Hub) revive(code string, records [][]byte, at Place) (*room, error) {
+// bots have all the seats until the players return. If the match ended in the
+// last record, its result may not have been noted.
+func (h *Hub) revive(code string, records [][]byte, at Place) (*room, *Result, error) {
 	r := newRoom(h, code)
 	r.at = at
+	var result *Result
 	for i, data := range records {
 		rec := &logpb.Record{}
 		if err := proto.Unmarshal(data, rec); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		var err error
 		if s := rec.GetSnapshot(); s != nil && i == 0 {
 			err = r.load(s)
 		} else if st := rec.GetStep(); st != nil && i > 0 && r.phase == pb.Phase_PHASE_PLAYING {
-			err = r.replay(st)
+			result, err = r.replay(st)
 		} else {
 			err = errors.New("the log does not begin with a snapshot, or goes on after the end")
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if len(records) == 0 {
-		return nil, errors.New("the log is empty")
+		return nil, nil, errors.New("the log is empty")
 	}
 	now := time.Now()
 	r.activeAt, r.overAt, r.savedTick = now, now, r.tick
 	for _, p := range r.players {
+		p.expected = !p.away
 		p.away, p.awayAt = true, now
 	}
 	if r.match != nil {
 		for role := rules.Watcher; role <= rules.Timer; role++ {
 			r.table.Return(role, r.match.View(role))
 		}
-		r.startedAt = now.Add(-time.Duration(r.tick)*h.tick - h.tick/2)
+		r.startedAt = r.began(now)
 	}
-	return r, nil
+	return r, result, nil
 }
 
 func (r *room) load(s *logpb.Snapshot) error {
 	r.phase, r.beginner, r.level = s.GetPhase(), s.GetBeginner(), s.GetBotLevel()
+	r.number = s.GetNumber()
 	for _, q := range s.GetPlayers() {
 		p := newPlayer(q.GetNickname(), &pb.Welcome{Code: r.code, Rulebook: r.hub.rulebook})
 		if copy(p.token[:], q.GetTokenHash()) != len(p.token) {
 			return errors.New("a player has no token")
 		}
-		p.role = roleFromLog(q.GetRole())
+		p.role, p.away = roleFromLog(q.GetRole()), q.GetAway()
 		p.use(q.GetHighestId())
 		for _, a := range q.GetAnswers() {
 			p.answered[a.GetId()] = a.GetReason()
@@ -246,13 +254,13 @@ func (r *room) load(s *logpb.Snapshot) error {
 
 // replay plays the ticks up to and including the one in the record. What the
 // players were told then, they are told again when they return.
-func (r *room) replay(s *logpb.Step) error {
+func (r *room) replay(s *logpb.Step) (*Result, error) {
 	if int(s.GetTick()) <= r.tick {
-		return fmt.Errorf("tick %d comes after tick %d", s.GetTick(), r.tick)
+		return nil, fmt.Errorf("tick %d comes after tick %d", s.GetTick(), r.tick)
 	}
 	for r.tick++; r.tick < int(s.GetTick()); r.tick++ {
 		if events := r.match.Step(r.tick, nil); len(events) > 0 {
-			return fmt.Errorf("tick %d plays back differently", r.tick)
+			return nil, fmt.Errorf("tick %d plays back differently", r.tick)
 		}
 		r.hearAgain()
 	}
@@ -268,7 +276,7 @@ func (r *room) replay(s *logpb.Step) error {
 	}
 	events := r.match.Step(r.tick, cmds)
 	if !slices.Equal(events, eventsFromLog(s.GetEvents())) {
-		return fmt.Errorf("tick %d plays back differently", r.tick)
+		return nil, fmt.Errorf("tick %d plays back differently", r.tick)
 	}
 	for _, c := range s.GetCalls() {
 		call := callFromLog(c)
@@ -288,12 +296,10 @@ func (r *room) replay(s *logpb.Step) error {
 	r.tally.add(events)
 	if len(events) > 0 && events[len(events)-1].Kind == rules.MatchEnded {
 		r.phase = pb.Phase_PHASE_OVER
-		r.finish(events[len(events)-1].Outcome)
-		if !r.keep() { // or the next restart would write the result again
-			return errors.New("cannot save the end of the match")
-		}
+		result := r.finish(events[len(events)-1].Outcome)
+		return &result, nil
 	}
-	return nil
+	return nil, nil //nolint:nilnil // Most ticks have no result.
 }
 
 // hearAgain passes on calls to people, and takes old ones from the bots.

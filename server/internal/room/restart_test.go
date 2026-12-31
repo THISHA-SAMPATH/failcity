@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -19,8 +20,11 @@ import (
 // in the middle of a write. After that nothing of it reaches the log.
 type mortal struct {
 	*room.MemoryLog
-	gone chan struct{} // closed when the test ends
-	died chan struct{} // closed when the server dies
+	beats *beats
+	away  *atomic.Bool                  // nobody reaches the log
+	ice   atomic.Pointer[chan struct{}] // while the server is frozen
+	gone  chan struct{}                 // closed when the test ends
+	died  chan struct{}                 // closed when the server dies
 
 	mu   sync.Mutex
 	last func(room.Entry) bool // finds the write at which it dies
@@ -29,7 +33,7 @@ type mortal struct {
 }
 
 func newMortal(l *room.MemoryLog, end chan struct{}) *mortal {
-	return &mortal{MemoryLog: l, gone: end, died: make(chan struct{})}
+	return &mortal{MemoryLog: l, beats: newBeats(), away: &atomic.Bool{}, gone: end, died: make(chan struct{})}
 }
 
 func (m *mortal) Lasts() bool { return true }
@@ -48,7 +52,33 @@ func (m *mortal) spare() bool {
 	return m.dead
 }
 
+var errDead = errors.New("dead")
+
+// reach waits while the server is frozen or the log is away.
+func (m *mortal) reach(patience time.Duration) error {
+	for began := time.Now(); ; time.Sleep(50 * time.Millisecond) {
+		if ice := m.ice.Load(); ice != nil {
+			<-*ice
+		}
+		m.mu.Lock()
+		dead := m.dead
+		m.mu.Unlock()
+		switch {
+		case dead:
+			<-m.gone // a dead server does nothing any more
+			return errDead
+		case !m.away.Load():
+			return nil
+		case time.Since(began) >= patience:
+			return room.ErrAway
+		}
+	}
+}
+
 func (m *mortal) Append(code string, at room.Place, data []byte, whole bool) (room.Place, error) {
+	if err := m.reach(5 * time.Second); err != nil {
+		return at, err
+	}
 	m.mu.Lock()
 	if !m.dead && m.last != nil && m.last(room.Decode(data)) {
 		if m.kept {
@@ -57,20 +87,58 @@ func (m *mortal) Append(code string, at room.Place, data []byte, whole bool) (ro
 		m.dead = true
 		close(m.died)
 	}
-	dead := m.dead
 	m.mu.Unlock()
-	if dead {
-		<-m.gone // a dead server does nothing any more
-		return room.Place{}, errors.New("dead")
+	if err := m.reach(0); errors.Is(err, errDead) {
+		return room.Place{}, err
 	}
 	return m.MemoryLog.Append(code, at, data, whole)
 }
 
-func (m *mortal) Drop(code string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if !m.dead {
-		m.MemoryLog.Drop(code)
+func (m *mortal) Drop(code string, at room.Place) {
+	if m.reach(time.Second) == nil {
+		m.MemoryLog.Drop(code, at)
+	}
+}
+
+func (m *mortal) Read(code string) ([][]byte, room.Place, error) {
+	if err := m.reach(time.Second); err != nil {
+		return nil, room.Place{}, err
+	}
+	return m.MemoryLog.Read(code)
+}
+
+func (m *mortal) Newest(code string) ([]byte, error) {
+	if err := m.reach(time.Second); err != nil {
+		return nil, err
+	}
+	return m.MemoryLog.Newest(code)
+}
+
+func (m *mortal) Rooms() ([]string, error) {
+	if err := m.reach(time.Second); err != nil {
+		return nil, err
+	}
+	return m.MemoryLog.Rooms()
+}
+
+func (m *mortal) Beat(server string) error {
+	if err := m.reach(time.Second); err != nil {
+		return err
+	}
+	m.beats.beat(server)
+	return nil
+}
+
+func (m *mortal) Beats() (map[string]uint64, error) {
+	if err := m.reach(time.Second); err != nil {
+		return nil, err
+	}
+	return m.beats.all(), nil
+}
+
+func (m *mortal) Leave(server string) {
+	if m.reach(time.Second) == nil {
+		m.beats.leave(server)
 	}
 }
 
@@ -78,7 +146,7 @@ func (m *mortal) Drop(code string) {
 func inLastingWorld(t *testing.T, f func(w *world)) {
 	t.Helper()
 	memory := room.NewMemoryLog()
-	first := &mortal{MemoryLog: memory}
+	first := newMortal(memory, nil)
 	inWorld(t, first, func(w *world) {
 		end := make(chan struct{})
 		first.gone, first.died = end, make(chan struct{})
@@ -98,7 +166,7 @@ func (w *world) next() {
 	w.mortal = newMortal(w.log, w.end)
 	hub := room.NewHub(ctx, w.cfg, w.levels, w.mortal, w.saved, w.limits)
 	hub.SetSeed(7)
-	if err := hub.Restore(); err != nil {
+	if err := hub.Share(w.mortal); err != nil {
 		w.t.Fatal(err)
 	}
 	w.hub, w.stop = hub, stop

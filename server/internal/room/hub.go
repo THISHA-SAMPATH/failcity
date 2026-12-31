@@ -3,7 +3,6 @@ package room
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -63,7 +62,8 @@ type Hub struct {
 
 	attacks, tools, districts map[string]bool
 
-	busy sync.WaitGroup
+	busy   sync.WaitGroup
+	keeper *keeper // nil if no other server can reach the log
 
 	mu      sync.Mutex
 	rooms   map[string]*room
@@ -103,7 +103,20 @@ func NewHub(ctx context.Context, cfg rules.Config, levels []bots.Level, log Log,
 }
 
 // Wait blocks until every room and connection has ended.
-func (h *Hub) Wait() { h.busy.Wait() }
+func (h *Hub) Wait() {
+	h.busy.Wait()
+	if h.keeper != nil {
+		h.keeper.signs.Leave(h.keeper.name) // the others need not wait for our silence
+	}
+}
+
+// name is how the log knows this server.
+func (h *Hub) name() string {
+	if h.keeper == nil {
+		return ""
+	}
+	return h.keeper.name
+}
 
 func (h *Hub) level(id string) bots.Level {
 	i := slices.IndexFunc(h.levels, func(l bots.Level) bool { return l.ID == id })
@@ -135,32 +148,6 @@ func (h *Hub) open(visitor string) (*room, string) {
 	return r, ""
 }
 
-// Restore brings back the rooms that another server left in the log. It must
-// come before the first visitor, or a returning player would find no room. A
-// room that cannot be read stays closed and does not hold up the others.
-func (h *Hub) Restore() error {
-	codes, err := h.log.Rooms()
-	if err != nil {
-		return err
-	}
-	for _, code := range codes {
-		records, at, err := h.log.Read(code)
-		if err != nil {
-			return err
-		}
-		r, err := h.revive(code, records, at)
-		if err != nil {
-			slog.Error("cannot bring a room back", "err", err)
-			continue
-		}
-		slog.Info("room is back", "phase", r.phase, "ticks", r.tick, "records", len(records))
-		h.mu.Lock()
-		h.run(r, "")
-		h.mu.Unlock()
-	}
-	return nil
-}
-
 // run starts a room and counts it. The caller holds the lock.
 func (h *Hub) run(r *room, visitor string) {
 	h.rooms[r.code] = r
@@ -182,11 +169,12 @@ func (h *Hub) find(code string) *room {
 	return h.rooms[strings.ToUpper(strings.TrimSpace(code))]
 }
 
-func (h *Hub) mayGuess(visitor string) bool {
+// mayGuess leaves out the wrong codes that were counted for this very attempt.
+func (h *Hub) mayGuess(visitor string, thisTime int) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	t := h.guesses[visitor]
-	return t.count < h.limits.WrongCodes || time.Since(t.since) >= guessWindow
+	return t.count-thisTime < h.limits.WrongCodes || time.Since(t.since) >= guessWindow
 }
 
 func (h *Hub) wrongGuess(visitor string) {
@@ -217,6 +205,12 @@ type place struct {
 
 // ServeHTTP takes one player's connection, passed on by the gateway.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	if code := req.Header.Get(wire.RoomHeader); code != "" {
+		if status := h.has(code, req.Header.Get(wire.VisitorHeader)); status != 0 {
+			w.WriteHeader(status)
+			return
+		}
+	}
 	c, err := websocket.Accept(w, req, nil)
 	if err != nil {
 		return // Accept has answered already.
@@ -256,6 +250,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	<-sending
 }
 
+// hasLeft reports whether the room has gone to another server.
+func (r *room) hasLeft() bool { return r.isGone() && r.left }
+
 func (r *room) isGone() bool {
 	select {
 	case <-r.gone:
@@ -265,9 +262,30 @@ func (r *room) isGone() bool {
 	}
 }
 
+// has answers a gateway that asks for a room, with 0 for yes.
+func (h *Hub) has(code, visitor string) int {
+	switch {
+	case h.trust() == 0:
+		return http.StatusServiceUnavailable
+	case code == wire.NewRoom || h.find(code) != nil:
+		return 0
+	case !h.mayGuess(visitor, 0), h.where(code) == NoSuchRoom:
+		// Every server counts, because the gateway asks them all. Otherwise the
+		// rooms of the others could be guessed without a limit.
+		h.wrongGuess(visitor)
+		return http.StatusNotFound
+	}
+	return http.StatusMisdirectedRequest
+}
+
+// elsewhere is not for the players. Their connection ends without an answer,
+// and they come back until the room has an owner again.
+const elsewhere = "elsewhere"
+
 var (
-	errTooSlow  = errors.New("did not join in time")
-	errStopping = errors.New("the server is stopping")
+	errElsewhere = errors.New("the room is on another server")
+	errTooSlow   = errors.New("did not join in time")
+	errStopping  = errors.New("the server is stopping")
 )
 
 // enter reads until the visitor has a place in a room.
@@ -288,6 +306,9 @@ func (h *Hub) enter(ctx context.Context, cut context.CancelFunc, c *websocket.Co
 		at, reason := h.tryEnter(cut, m, visitor)
 		if reason == "" {
 			return at, nil
+		}
+		if reason == elsewhere {
+			return place{}, errElsewhere
 		}
 		if h.ctx.Err() != nil {
 			return place{}, errStopping // the next server may know the room
@@ -335,17 +356,24 @@ func (h *Hub) tryEnter(cut context.CancelFunc, m *pb.ClientMessage, visitor stri
 // guess looks up a room for try and counts the wrong attempts. wrong is the
 // one reason that means the visitor may be guessing.
 func (h *Hub) guess(visitor, code, wrong string, try func(*room) (place, string)) (place, string) {
-	if !h.mayGuess(visitor) {
+	r := h.find(code)
+	counted := 0
+	if _, ok := wire.CleanCode(code); ok && r == nil {
+		counted = 1 // when the gateway asked for the room
+	}
+	if !h.mayGuess(visitor, counted) {
 		return place{}, TooManyTries
 	}
 	at, reason := place{}, wrong
-	if r := h.find(code); r != nil {
+	if r != nil {
 		at, reason = try(r)
 		if reason == RoomClosed {
 			reason = wrong
 		}
+	} else if h.where(code) == elsewhere {
+		reason = elsewhere
 	}
-	if reason == wrong {
+	if reason == wrong && counted == 0 {
 		h.wrongGuess(visitor)
 	}
 	return at, reason
@@ -359,6 +387,12 @@ func (r *room) join(cut context.CancelFunc, get func() (*player, string)) (place
 			at.connection = r.connect(at.player, cut)
 		}
 	})
+	if reason == ServerTrouble {
+		<-r.gone // the room has just ended, and only then it is clear how
+	}
+	if r.hasLeft() {
+		return place{}, elsewhere
+	}
 	if !ok {
 		return place{}, RoomClosed
 	}

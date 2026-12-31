@@ -91,12 +91,17 @@ func finishMatch(w *world, l link) {
 	t := w.t
 	people := w.sixPeople(l)
 	code := people[1].roomCode()
+	w.setCode(code)
 	play := playful(w.cfg)
 	for _, p := range people[1:] {
 		p.get(func() { p.act = play })
 	}
+	patience := 700
+	if w.sites != nil {
+		patience = 2000 // the clock stands still after every kill
+	}
 	for i := 0; people[1].phase() != pb.Phase_PHASE_OVER; i++ {
-		if i > 700 {
+		if i > patience {
 			t.Fatal("the match did not end")
 		}
 		time.Sleep(time.Second)

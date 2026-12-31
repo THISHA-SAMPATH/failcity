@@ -45,8 +45,9 @@ func TestAMatchGoesOnAfterARestart(t *testing.T) {
 	// play connects, asks for some things and reads up to the tick.
 	play := func(until uint32, ask ...*pb.ClientMessage) (code, token string, last *pb.View) {
 		ctx, stop := context.WithCancel(t.Context())
-		hub := room.NewHub(ctx, cfg, levels, s.open(), nowhere{}, room.DefaultLimits())
-		if err := hub.Restore(); err != nil {
+		log := s.open()
+		hub := room.NewHub(ctx, cfg, levels, log, nowhere{}, room.DefaultLimits())
+		if err := hub.Share(log); err != nil {
 			t.Fatal(err)
 		}
 		web := httptest.NewServer(hub)

@@ -58,13 +58,15 @@ const (
 )
 
 type player struct {
-	name    string
-	token   [sha256.Size]byte // only its hash
-	role    rules.Role        // zero while standing
-	box     *box
-	away    bool
-	awayAt  time.Time
-	highest uint64
+	name   string
+	token  [sha256.Size]byte // only its hash
+	role   rules.Role        // zero while standing
+	box    *box
+	away   bool
+	awayAt time.Time
+	// After a takeover: was there before, so the clock waits for them.
+	expected bool
+	highest  uint64
 	// A request is in waiting until the match has dealt with it, and then its
 	// answer is in answered.
 	waiting  map[uint64]bool
@@ -135,6 +137,10 @@ type room struct {
 
 	at        Place // the end of this room's log
 	savedTick int
+	number    uint64    // rises with every new owner
+	trust     uint64    // the hub's trust when we last proved that the room is ours
+	left      bool      // goes on elsewhere, so nobody may be told that it is gone
+	hold      time.Time // after a takeover the clock waits until then at most
 	// A request changed the room, so it has to be saved. The players learn of
 	// it afterwards, from after and from tellRoom.
 	changed bool
@@ -146,6 +152,7 @@ func newRoom(h *Hub, code string) *room {
 		hub: h, code: code, inbox: make(chan func(), 32), gone: make(chan struct{}),
 		clock: time.NewTicker(h.tick),
 		phase: pb.Phase_PHASE_LOBBY, level: h.defaultLevel(), activeAt: time.Now(),
+		number: 1, trust: h.trust(),
 	}
 }
 
@@ -172,9 +179,13 @@ func (r *room) run() {
 	for !r.closed {
 		select {
 		case f := <-r.inbox:
-			f()
+			if r.ours() {
+				f()
+			}
 		case <-r.clock.C:
-			r.onTick(time.Now())
+			if r.ours() {
+				r.onTick(time.Now())
+			}
 		case <-r.hub.ctx.Done():
 			if r.hub.log.Lasts() {
 				r.pause()
@@ -185,11 +196,45 @@ func (r *room) run() {
 	}
 }
 
+// ours makes sure that no other server has taken the room while this one was
+// asleep or cut off. Only a write can prove it. If that fails, the room ends
+// here.
+func (r *room) ours() bool {
+	now := r.hub.trust()
+	if now != 0 && now == r.trust {
+		return true
+	}
+	if !r.keep() {
+		return false
+	}
+	r.trust = now
+	return true
+}
+
+// began works out when the match would have begun if this tick were due now. It
+// is half a tick early, so the clock always rings in the middle of a tick. On
+// the edge, a clock that is a little late or early gives none and then two.
+func (r *room) began(now time.Time) time.Time {
+	return now.Add(-time.Duration(r.tick)*r.hub.tick - r.hub.tick/2)
+}
+
+// waiting reports whether the clock still waits for somebody after a takeover.
+func (r *room) waiting(now time.Time) bool {
+	if r.hold.IsZero() {
+		return false
+	}
+	if now.Before(r.hold) && slices.ContainsFunc(r.players, func(p *player) bool { return p.expected && p.away }) {
+		return true
+	}
+	r.hold, r.startedAt = time.Time{}, r.began(now)
+	return false
+}
+
 func (r *room) close(reason string) {
 	for _, p := range r.players {
 		p.box.leave(reason)
 	}
-	r.hub.log.Drop(r.code)
+	r.hub.log.Drop(r.code, r.at)
 	r.closed = true
 	slog.Info("room closed", "reason", reason, "ticks", r.tick)
 }
@@ -209,7 +254,10 @@ func (r *room) letGo() {
 	for _, p := range r.players {
 		p.box.hangUp()
 	}
-	r.closed = true
+	r.closed, r.left = true, true
+	if k := r.hub.keeper; k != nil {
+		k.wake()
+	}
 	slog.Info("room left for another server", "ticks", r.tick)
 }
 
@@ -236,6 +284,9 @@ func (r *room) onTick(now time.Time) {
 			r.close(RoomIdle)
 		}
 	case pb.Phase_PHASE_PLAYING:
+		if r.waiting(now) {
+			return
+		}
 		due := int(now.Sub(r.startedAt) / r.hub.tick)
 		if late := due - r.tick; late > mostTicksLate {
 			r.startedAt = r.startedAt.Add(time.Duration(late-1) * r.hub.tick)
@@ -290,7 +341,7 @@ func (r *room) step(now time.Time) {
 	r.tally.add(events)
 	if len(events) > 0 && events[len(events)-1].Kind == rules.MatchEnded {
 		r.phase, r.overAt = pb.Phase_PHASE_OVER, now
-		r.finish(events[len(events)-1].Outcome)
+		r.note(r.finish(events[len(events)-1].Outcome))
 		if r.keep() {
 			r.tellRoom()
 		}
@@ -325,8 +376,8 @@ func (r *room) answer(people []queued) map[rules.Role]rules.RoleView {
 	return views
 }
 
-// finish writes down how the match went and lets the players judge it.
-func (r *room) finish(winner rules.Outcome) {
+// finish says how the match went and lets the players judge it.
+func (r *room) finish(winner rules.Outcome) Result {
 	t := r.tally
 	m := &MatchResult{
 		Winner: string(winner), Seconds: r.tick / r.hub.guide.TicksPerSecond,
@@ -343,7 +394,7 @@ func (r *room) finish(winner rules.Outcome) {
 			m.Players = append(m.Players, p.role.String())
 		}
 	}
-	r.note(Result{Kind: "match", Match: r.id, Result: m})
+	return Result{Kind: "match", Match: r.id, Result: m}
 }
 
 // note keeps a result. Losing one is a pity, but no reason to stop a room.
@@ -625,9 +676,7 @@ func (r *room) start() {
 	r.tally = newTally()
 	r.match = rules.New(r.seed, cfg)
 	r.table = bots.NewTable(newSeedFrom(r.seed), r.hub.guide, level, level)
-	// Half a tick early, so the clock always rings in the middle of a tick. On
-	// the edge, a clock that is a little late or early gives none and then two.
-	r.phase, r.startedAt = pb.Phase_PHASE_PLAYING, time.Now().Add(-r.hub.tick/2)
+	r.phase, r.startedAt, r.hold = pb.Phase_PHASE_PLAYING, r.began(time.Now()), time.Time{}
 	r.clock.Reset(r.hub.tick)
 	r.changed = true
 	r.after = append(r.after, func() {

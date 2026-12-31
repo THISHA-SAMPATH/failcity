@@ -23,6 +23,9 @@ func (h *Hub) Now(code string, role pb.Role) (v *pb.View, hash [sha256.Size]byte
 	return v, hash, ok
 }
 
+// Has reports whether this server runs the room.
+func (h *Hub) Has(code string) bool { return h.find(code) != nil }
+
 // Entry is one record of a match, as the tests read it.
 type Entry struct {
 	Tick     int

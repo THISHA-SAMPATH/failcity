@@ -4,11 +4,13 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -31,14 +33,16 @@ type Limits struct {
 	PerAddress  int           // connections, high because a campus can share one
 	Silence     time.Duration // the longest time without any message
 	Write       time.Duration // to take one message
-	Dial        time.Duration // to reach the match server
+	Hello       time.Duration // to say which room
+	Dial        time.Duration // for a match server to answer
+	Quiet       time.Duration // a match server that says nothing for longer is dead
 }
 
 // DefaultLimits are used in play.
 func DefaultLimits() Limits {
 	return Limits{
 		Message: 4 << 10, PerSecond: 5, Burst: 10, Connections: 2000, PerAddress: 100,
-		Silence: 15 * time.Second, Write: 10 * time.Second, Dial: 5 * time.Second,
+		Silence: 15 * time.Second, Write: 10 * time.Second, Hello: 30 * time.Second, Dial: 1500 * time.Millisecond, Quiet: 2500 * time.Millisecond,
 	}
 }
 
@@ -48,7 +52,7 @@ const largestUpdate = 256 << 10
 
 // Gateway accepts browsers.
 type Gateway struct {
-	match   string
+	matches []string
 	client  *http.Client
 	origins []string
 	limits  Limits
@@ -59,12 +63,13 @@ type Gateway struct {
 	open  map[string]int
 }
 
-// New returns a gateway for the match server at the WebSocket address match.
+// New returns a gateway for the match servers at these WebSocket addresses.
+// New rooms go to the first one that answers.
 // origins lists other sites whose pages may connect, besides our own.
-func New(match string, client *http.Client, origins []string, limits Limits) *Gateway {
+func New(matches []string, client *http.Client, origins []string, limits Limits) *Gateway {
 	key := make([]byte, sha256.Size)
 	_, _ = rand.Read(key) // never fails: it stops the program instead
-	return &Gateway{match: match, client: client, origins: origins, limits: limits, key: key, open: map[string]int{}}
+	return &Gateway{matches: matches, client: client, origins: origins, limits: limits, key: key, open: map[string]int{}}
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -86,14 +91,22 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	match, err := g.dial(ctx, visitor)
+	hello, err := g.hello(ctx, browser)
 	if err != nil {
-		slog.Error("cannot reach the match server", "err", err)
+		return
+	}
+	match, err := g.find(ctx, visitor, hello)
+	if err != nil {
+		slog.Warn("no match server has the room", "err", err)
 		_ = browser.Close(websocket.StatusTryAgainLater, "")
 		return
 	}
 	defer func() { _ = match.CloseNow() }()
 	match.SetReadLimit(largestUpdate)
+	if err := wire.Write(ctx, match, g.limits.Write, hello); err != nil {
+		_ = browser.Close(websocket.StatusTryAgainLater, "")
+		return
+	}
 
 	down := make(chan struct{})
 	go func() {
@@ -107,16 +120,115 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	<-down
 }
 
-func (g *Gateway) dial(ctx context.Context, visitor string) (*websocket.Conn, error) {
+// hello reads until the browser says where it wants to go.
+func (g *Gateway) hello(ctx context.Context, browser *websocket.Conn) (*pb.ClientMessage, error) {
+	ctx, cancel := context.WithTimeout(ctx, g.limits.Hello)
+	defer cancel()
+	for {
+		m := &pb.ClientMessage{}
+		if err := wire.Read(ctx, browser, g.limits.Silence, m); err != nil {
+			return nil, err
+		}
+		if m.GetStillHere() == nil && m.GetNeedPicture() == nil {
+			return m, nil
+		}
+	}
+}
+
+var errNoRoom = errors.New("there is no such room")
+
+// find connects to the match server for this browser.
+func (g *Gateway) find(ctx context.Context, visitor string, hello *pb.ClientMessage) (*websocket.Conn, error) {
+	code := cmp.Or(hello.GetJoinRoom().GetCode(), hello.GetResume().GetCode())
+	code, ok := wire.CleanCode(code)
+	if ok {
+		c, err := g.ask(ctx, visitor, code)
+		if !errors.Is(err, errNoRoom) {
+			return c, err
+		}
+	}
+	room := ""
+	if hello.GetCreateRoom() != nil {
+		room = wire.NewRoom
+	}
+	// Any server can open a room, or refuse one that does not exist.
+	err := errors.New("there is no match server")
+	for _, match := range g.matches {
+		var c *websocket.Conn
+		if c, _, err = g.dial(ctx, match, visitor, room); err == nil {
+			return c, nil
+		}
+	}
+	return nil, err
+}
+
+// ask looks for the server that has a room, at all of them at once, because a
+// frozen one would not answer.
+func (g *Gateway) ask(ctx context.Context, visitor, code string) (*websocket.Conn, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type answer struct {
+		c      *websocket.Conn
+		status int
+		err    error
+	}
+	answers := make(chan answer, len(g.matches))
+	for _, match := range g.matches {
+		go func() {
+			c, status, err := g.dial(ctx, match, visitor, code)
+			answers <- answer{c, status, err}
+		}()
+	}
+	var unknown bool
+	var away, exists error
+	for i := range g.matches {
+		a := <-answers
+		if a.err == nil {
+			go func() { // a second one with the same room has just been overtaken
+				for range len(g.matches) - i - 1 {
+					if a := <-answers; a.err == nil {
+						_ = a.c.CloseNow()
+					}
+				}
+			}()
+			return a.c, nil
+		}
+		switch a.status {
+		case http.StatusNotFound:
+			unknown = true
+		case 0: // out of reach, so another one has to know
+			away = a.err
+		default: // it is somewhere, or this server cannot tell
+			exists = a.err
+		}
+	}
+	switch {
+	case exists != nil: // no refusal, because the browser would give up its seat
+		return nil, exists
+	case unknown:
+		return nil, errNoRoom
+	}
+	return nil, away
+}
+
+func (g *Gateway) dial(ctx context.Context, match, visitor, room string) (*websocket.Conn, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, g.limits.Dial)
 	defer cancel()
-	c, res, err := websocket.Dial(ctx, g.match, &websocket.DialOptions{
-		HTTPClient: g.client, HTTPHeader: http.Header{wire.VisitorHeader: {visitor}},
-	})
-	if res != nil && res.Body != nil {
-		_ = res.Body.Close()
+	header := http.Header{wire.VisitorHeader: {visitor}}
+	if room != "" {
+		header.Set(wire.RoomHeader, room)
 	}
-	return c, err
+	c, res, err := websocket.Dial(ctx, match, &websocket.DialOptions{
+		HTTPClient: g.client, HTTPHeader: header,
+	})
+	status := 0
+	if res != nil {
+		status = res.StatusCode
+		if res.Body != nil {
+			_ = res.Body.Close()
+		}
+	}
+	return c, status, err
 }
 
 // toMatch passes on what the browser asks for. A browser that sends too fast
@@ -144,7 +256,7 @@ func (g *Gateway) toMatch(ctx context.Context, browser, match *websocket.Conn) {
 
 func (g *Gateway) toBrowser(ctx context.Context, browser, match *websocket.Conn) {
 	for {
-		kind, data, err := match.Read(ctx)
+		kind, data, err := g.read(ctx, match)
 		if err != nil {
 			// The browser tries again unless it was told goodbye.
 			_ = browser.Close(websocket.StatusTryAgainLater, "")
@@ -154,6 +266,14 @@ func (g *Gateway) toBrowser(ctx context.Context, browser, match *websocket.Conn)
 			return
 		}
 	}
+}
+
+// read waits for a server that says something every second. A frozen one would
+// keep the connection open for minutes.
+func (g *Gateway) read(ctx context.Context, match *websocket.Conn) (websocket.MessageType, []byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, g.limits.Quiet)
+	defer cancel()
+	return match.Read(ctx)
 }
 
 func (g *Gateway) write(ctx context.Context, c *websocket.Conn, kind websocket.MessageType, data []byte) error {

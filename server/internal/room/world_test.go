@@ -50,6 +50,7 @@ func load(t testing.TB) (rules.Config, []bots.Level) {
 // pipes is a listener for connections in memory. They hold nothing back, so a
 // reader that stops blocks its writer at once.
 type pipes struct {
+	ice   atomic.Pointer[chan struct{}] // while the server is frozen
 	mu    sync.Mutex
 	open  []net.Conn // the far ends
 	conns chan net.Conn
@@ -62,6 +63,16 @@ func newPipes() *pipes { return &pipes{conns: make(chan net.Conn), done: make(ch
 type addressed struct {
 	net.Conn
 	from string
+	at   *pipes
+}
+
+func (a addressed) Read(b []byte) (int, error)  { a.at.wait(); return a.Conn.Read(b) }
+func (a addressed) Write(b []byte) (int, error) { a.at.wait(); return a.Conn.Write(b) }
+
+func (p *pipes) wait() {
+	if ice := p.ice.Load(); ice != nil {
+		<-*ice
+	}
 }
 
 func (a addressed) RemoteAddr() net.Addr { return address(a.from) }
@@ -93,15 +104,24 @@ func (p *pipes) cut() {
 }
 
 func (p *pipes) client(from string) *http.Client {
+	return clientOf(from, map[string]*pipes{"": p})
+}
+
+// clientOf reaches each server under its own name. The name "" stands for all.
+func clientOf(from string, hosts map[string]*pipes) *http.Client {
 	return &http.Client{Transport: &http.Transport{
 		DisableKeepAlives: true,
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			p := hosts[addr]
+			if p == nil {
+				p = hosts[""]
+			}
 			near, far := net.Pipe()
 			p.mu.Lock()
 			p.open = append(p.open, far)
 			p.mu.Unlock()
 			select {
-			case p.conns <- addressed{far, from}:
+			case p.conns <- addressed{far, from, p}:
 				return near, nil
 			case <-p.done:
 				return nil, net.ErrClosed
@@ -149,6 +169,11 @@ type world struct {
 	end    chan struct{}
 	bury   []func() // ends the servers that died
 	calm   func()   // ends the crashes once the match is over
+	// Only for two servers.
+	sites   []*site
+	beats   *beats
+	offline atomic.Bool // nobody reaches the log
+	code    atomic.Value
 }
 
 // inWorld runs f on simulated time, so a ten-minute match takes seconds.
@@ -176,7 +201,7 @@ func inWorld(t *testing.T, log room.Log, f func(w *world)) {
 			rw.WriteHeader(http.StatusBadGateway)
 		})}
 		outer := &http.Server{
-			Handler:           gateway.New("ws://match/play", back.client("gateway:1"), nil, gateway.DefaultLimits()),
+			Handler:           gateway.New([]string{"ws://match/play"}, back.client("gateway:1"), nil, gateway.DefaultLimits()),
 			ReadHeaderTimeout: time.Second,
 		}
 		go func() { _ = inner.Serve(back) }()
@@ -227,6 +252,7 @@ type person struct {
 	fulls    int
 	cuts     int
 	goodbye  string
+	back     int // the furthest that the clock ever went back, in ticks
 	seenAt   time.Time
 	askedAt  time.Time
 	greeting *pb.ClientMessage
@@ -476,6 +502,8 @@ func (p *person) dice2() float64 { return rand.Float64() } //nolint:gosec // Onl
 func (p *person) receive(m *pb.ServerMessage) (missed bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	before := p.view.GetTick()
+	defer func() { p.back = max(p.back, int(before)-int(p.view.GetTick())) }()
 	switch b := m.Body.(type) {
 	case *pb.ServerMessage_Welcome:
 		p.code, p.token = b.Welcome.GetCode(), b.Welcome.GetToken()

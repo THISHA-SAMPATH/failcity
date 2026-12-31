@@ -26,7 +26,7 @@ func TestOnARealNetwork(t *testing.T) {
 	match := httptest.NewServer(hub)
 	defer match.Close()
 	ws := func(s *httptest.Server) string { return "ws" + strings.TrimPrefix(s.URL, "http") }
-	front := httptest.NewServer(gateway.New(ws(match), match.Client(), nil, gateway.DefaultLimits()))
+	front := httptest.NewServer(gateway.New([]string{ws(match)}, match.Client(), nil, gateway.DefaultLimits()))
 	defer front.Close()
 
 	c, res, err := websocket.Dial(ctx, ws(front), nil)
@@ -79,7 +79,7 @@ func TestOldViewsDoNotPileUpOnTheWay(t *testing.T) {
 	match := httptest.NewServer(hub)
 	defer match.Close()
 	ws := func(s *httptest.Server) string { return "ws" + strings.TrimPrefix(s.URL, "http") }
-	front := httptest.NewServer(gateway.New(ws(match), match.Client(), nil, gateway.DefaultLimits()))
+	front := httptest.NewServer(gateway.New([]string{ws(match)}, match.Client(), nil, gateway.DefaultLimits()))
 	defer front.Close()
 	c, res, err := websocket.Dial(ctx, ws(front), nil)
 	if err != nil {

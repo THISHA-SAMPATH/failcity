@@ -54,21 +54,22 @@ func run(ctx context.Context) error {
 		return err
 	}
 	addr := cmp.Or(os.Getenv("MATCH_ADDR"), "127.0.0.1:8081")
-	// The port comes first. A second server by mistake must not take the rooms
-	// from the one that is running.
+	slog.SetDefault(slog.With("server", addr)) // several write to one screen
 	port, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = port.Close() }()
-	log, done, err := openLog(ctx)
+	log, signs, done, err := openLog(ctx)
 	if err != nil {
 		return err
 	}
 	defer done()
 	hub := room.NewHub(ctx, cfg, levels, log, results, room.DefaultLimits())
-	if err := hub.Restore(); err != nil {
-		return err
+	if signs != nil {
+		if err := hub.Share(signs); err != nil {
+			return err
+		}
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", health.NewHandler())
@@ -83,17 +84,17 @@ func run(ctx context.Context) error {
 
 // openLog uses NATS if it is set. It never falls back to the memory by itself,
 // because then matches would be lost without anybody expecting it.
-func openLog(ctx context.Context) (room.Log, func(), error) {
+func openLog(ctx context.Context) (room.Log, room.Signs, func(), error) {
 	url := os.Getenv("NATS_URL")
 	if url == "" {
 		slog.Warn("NATS_URL is not set, so matches are lost when this server stops")
-		return room.NewMemoryLog(), func() {}, nil
+		return room.NewMemoryLog(), nil, func() {}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, natsPatience)
 	defer cancel()
 	l, err := natslog.Open(ctx, url)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return l, l.Close, nil
+	return l, l, l.Close, nil
 }

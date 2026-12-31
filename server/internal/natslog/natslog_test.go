@@ -2,6 +2,7 @@ package natslog_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -131,7 +132,22 @@ func TestLogs(t *testing.T) {
 			if err != nil || !slices.Equal(rooms, []string{"AAAA", "BBBB"}) {
 				t.Errorf("the rooms are %v (%v)", rooms, err)
 			}
-			l.Drop("AAAA")
+			l.Drop("AAAA", four) // an old owner, which has not seen the last record
+			if got, _, err := l.Read("AAAA"); err == nil && len(got) != 0 {
+				t.Logf("%q is left", texts(got))
+			}
+			six := add("AAAA", five, "s3", true)
+			l.Drop("AAAA", five)
+			if at := read("AAAA", "s3"); at != six {
+				t.Errorf("an old owner has erased what came later: %v, want %v", at, six)
+			}
+			if data, err := l.Newest("AAAA"); err != nil || string(data) != "s3" {
+				t.Errorf("the newest snapshot is %q (%v)", data, err)
+			}
+			if _, err := l.Newest("CCCC"); !errors.Is(err, room.ErrNoRoom) {
+				t.Errorf("a room that does not exist: %v", err)
+			}
+			l.Drop("AAAA", six)
 			if rooms, err := l.Rooms(); err != nil || !slices.Equal(rooms, []string{"BBBB"}) {
 				t.Errorf("after one was dropped, the rooms are %v (%v)", rooms, err)
 			}
@@ -236,6 +252,36 @@ func TestALostAnswerDoesNotCountTwice(t *testing.T) {
 	got, _, err := l.Read("AAAA")
 	if err != nil || !slices.Equal(texts(got), want) || swallowed.Load() != 10 {
 		t.Errorf("%q came back after %d lost answers (%v), want %q", texts(got), swallowed.Load(), err, want)
+	}
+}
+
+func TestSignsOfLife(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	one, two := s.open(), s.open()
+	for _, name := range []string{"one", "two"} {
+		if err := one.Beat(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := two.Beats()
+	if err != nil || len(before) != 2 {
+		t.Fatalf("%v (%v), want both", before, err)
+	}
+	if err := one.Beat("one"); err != nil {
+		t.Fatal(err)
+	}
+	one.Leave("two")
+	after, err := two.Beats()
+	if err != nil || len(after) != 1 || after["one"] <= before["one"] {
+		t.Errorf("%v became %v (%v)", before, after, err)
+	}
+	s.stop()
+	if _, err := two.Beats(); err == nil {
+		t.Error("NATS is gone, but the signs could be read")
+	}
+	if err := two.Beat("two"); err == nil {
+		t.Error("NATS is gone, but a sign was given")
 	}
 }
 

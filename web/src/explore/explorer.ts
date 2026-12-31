@@ -17,6 +17,7 @@ import { Meter } from "../city/meter";
 import { Inside } from "./inside";
 import { Outside } from "./outside";
 import type { Keeper } from "./breaker";
+import { arrange } from "./labels";
 import { places } from "./plan";
 import { advance, repairs, type Repair } from "./repair";
 import { Rig } from "./rig";
@@ -29,6 +30,7 @@ export interface Tap {
 
 const rest = 30; // seconds without a touch until the traffic stops
 const walkIn = 900; // ms on the way to the door
+const finger = 36; // pixels from a building that still count as a tap on it
 const fade = 0.8; // seconds for a light to go out
 const comeBack = 1.8;
 /** How much light each attack leaves. */
@@ -73,7 +75,15 @@ export class Explorer {
   #strikes = new Map<string, Map<string, number>>();
   #job: { rig: Rig; kind: Repair; far: number; done: () => void } | undefined;
 
-  constructor(host: HTMLElement) {
+  #slow: (() => void) | undefined;
+  /** In a match, how much of the lower edge belongs to buttons. */
+  #kept = 0;
+  /** The player has turned the city or come closer. */
+  #steered = false;
+
+  /** It tells when even fewer dots do not make it quick enough. */
+  constructor(host: HTMLElement, slow?: () => void) {
+    this.#slow = slow;
     this.#host = host;
     this.#dots = Math.min(devicePixelRatio, 2);
     this.#renderer = new WebGLRenderer({ antialias: this.#dots < 2, powerPreference: "low-power" });
@@ -91,6 +101,7 @@ export class Explorer {
     this.#speed = 2.4;
     this.#sizes = new ResizeObserver(() => {
       this.#fit();
+      if (this.#kept && !this.#steered) this.#goal = this.#overview();
       this.wake();
     });
     this.#sizes.observe(host);
@@ -115,6 +126,7 @@ export class Explorer {
 
   /** Goes to a district, or with no name to the view over all of them. */
   visit(id: string) {
+    this.#steered = false;
     this.#leave();
     this.#place = id;
     this.#fly(id ? this.#front(id) : this.#overview());
@@ -150,7 +162,7 @@ export class Explorer {
   }
 
   fail(id: string, down: boolean) {
-    this.#dim(id, Number(!down));
+    this.dim(id, Number(!down));
   }
 
   /** Shows all that a Breaker has done to a district. */
@@ -162,7 +174,7 @@ export class Explorer {
     if (this.#place === id) this.#room?.strike(all, this.#time);
     // Without motion an attack is there at once, as it looks a moment later.
     if (this.#still.matches) this.#time += 3;
-    this.#dim(id, Math.min(1, ...attacks.map((a) => leaves[a] ?? 0)));
+    this.dim(id, Math.min(1, ...attacks.map((a) => leaves[a] ?? 0)));
   }
 
   /** Sends the computer Keepers to their places. */
@@ -178,10 +190,12 @@ export class Explorer {
     this.touch();
   }
 
-  #dim(id: string, goal: number) {
+  /** Old news is shown at once. */
+  dim(id: string, goal: number, old = false) {
     const now = this.#fails.get(id)?.now ?? 1;
-    this.#fails.set(id, { now: this.#still.matches ? goal : now, goal });
-    if (this.#still.matches) this.#light(id, goal);
+    const fast = old || this.#still.matches;
+    this.#fails.set(id, { now: fast ? goal : now, goal });
+    if (fast) this.#light(id, goal);
     this.touch();
   }
 
@@ -189,6 +203,21 @@ export class Explorer {
   play(on: boolean) {
     this.#playing = on;
     this.touch();
+  }
+
+  /** In a match no label ever leaves the picture, so a card always finds its target. */
+  keep() {
+    this.#kept = 1;
+    this.#goal = this.#overview();
+    if (this.#still.matches) this.#view = this.#goal;
+    this.play(true);
+  }
+
+  /** The labels have other words, and so another size. Below them is something else. */
+  relabel(below: number) {
+    this.#kept = Math.max(1, below);
+    this.#sized = new WeakMap();
+    this.wake();
   }
 
   /** Brings the thing to repair. Until it is done, a drag moves its part. */
@@ -237,6 +266,26 @@ export class Explorer {
     if (this.#room) return hits[0];
     // The door is the way in only for somebody who stands before it.
     return hits.find((h) => h.kind === "door" && h.id === this.#place) ?? hits.find((h) => h.kind === "place");
+  }
+
+  /** The district whose building is next to a point. A finger often lands just beside one. */
+  closest(x: number, y: number): string | undefined {
+    const r = this.#host.getBoundingClientRect();
+    const on = (v: Vector3) => {
+      const p = v.project(this.#camera);
+      return p.z < 1 ? new Vector2(r.x + ((p.x + 1) / 2) * r.width, r.y + ((1 - p.y) / 2) * r.height) : undefined;
+    };
+    let [best, far]: [string | undefined, number] = [undefined, finger];
+    for (const { id, x: px, z } of places) {
+      const top = this.#outside.spots[id];
+      const [a, b] = [on(new Vector3(px, 0, z)), top && on(top.clone())];
+      if (!a || !b) continue;
+      const line = b.clone().sub(a);
+      const k = MathUtils.clamp(new Vector2(x, y).sub(a).dot(line) / Math.max(1, line.lengthSq()), 0, 1);
+      const away = a.addScaledVector(line, k).distanceTo(new Vector2(x, y));
+      if (away < far) [best, far] = [id, away];
+    }
+    return best;
   }
 
   /** Somebody is here, so the city stays alive for a while. */
@@ -294,6 +343,8 @@ export class Explorer {
   }
 
   #overview(): View {
+    // Straight from the front all five signs have room, and a little more sky.
+    if (this.#kept) return { x: 0, y: 6, z: 0, yaw: 0, pitch: 0.62, distance: this.#wide(146, 52) };
     return { x: 0, y: 0, z: 0, yaw: 0.35, pitch: 0.62, distance: this.#wide(138, 52) };
   }
 
@@ -317,6 +368,7 @@ export class Explorer {
       ? { near: 7, far: this.#wide(26, 15), reach: 7, low: 0.08, high: 1.45 }
       : { near: 13, far: this.#wide(210, 74), reach: 62, low: 0.1, high: 1.5 };
     this.#goal = within(v, limits);
+    this.#steered = true;
     this.#speed = 14;
     this.touch();
   }
@@ -400,6 +452,7 @@ export class Explorer {
     this.#before = 0;
     // Traffic alone is drawn every 33 ms, so that is not a slow phone yet.
     const least = middle > 100 ? 0.4 : 0.75;
+    if (middle > 150 && (this.#dots <= least || this.#full === 0)) this.#slow?.();
     if (middle < 40 || this.#dots <= least || this.#full === 0) return;
     this.#before = middle;
     this.#full = this.#dots;
@@ -416,34 +469,20 @@ export class Explorer {
     this.#host.querySelectorAll<HTMLElement>("[data-spot]").forEach((e) => {
       const spot = spots[e.dataset["spot"] ?? ""];
       const p = spot && new Vector3().copy(spot).project(this.#camera);
-      const seen = p !== undefined && p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05;
+      // Behind the camera, left is right and up is down.
+      if (p && p.z > 1) p.set(-p.x, -p.y, p.z);
+      const seen = p !== undefined && (this.#kept > 0 || (p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05));
       e.style.visibility = seen ? "visible" : "hidden";
       if (!seen) return;
       const size = this.#sized.get(e) ?? { w: e.offsetWidth, h: e.offsetHeight };
       this.#sized.set(e, size);
-      const half = size.w / 2 + 4;
-      labels.push({ e, x: Math.min(w - half, Math.max(half, ((p.x + 1) / 2) * w)), y: ((1 - p.y) / 2) * h, ...size });
+      labels.push({ e, x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, ...size });
     });
-    // From the front to the back. One that would cover another goes above it.
-    labels.sort((a, b) => b.y - a.y);
-    labels.forEach((l, i) => {
-      for (const o of labels.slice(0, i)) {
-        const beside = Math.abs(l.x - o.x) >= (l.w + o.w) / 2;
-        if (!beside && l.y > o.y - o.h - 4) l.y = o.y - o.h - 4;
-      }
-      // Below the bar at the top.
-      const top = (this.#playing ? 122 : 64) + l.h;
-      if (l.y < top) {
-        l.y = top;
-        // No room above, so it goes beside the one that it would cover.
-        for (const o of labels.slice(0, i)) {
-          const apart = (l.w + o.w) / 2 + 4;
-          if (Math.abs(l.x - o.x) >= apart || Math.abs(l.y - o.y) >= (l.h + o.h) / 2) continue;
-          l.x = o.x - apart > l.w / 2 ? o.x - apart : o.x + apart;
-        }
-      }
+    // Below the bar at the top.
+    arrange(labels, { w, top: this.#kept ? 4 : this.#playing ? 122 : 64, bottom: h - this.#kept });
+    for (const l of labels) {
       l.e.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px) translate(-50%, -100%)`;
-    });
+    }
   }
 }
 

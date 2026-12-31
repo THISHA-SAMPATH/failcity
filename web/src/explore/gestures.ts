@@ -11,9 +11,10 @@ const dragFrom = 6; // pixels; less than this is a shaky tap
 
 /**
  * Turns fingers, mouse and keys into moves. It listens on the whole view, so a
- * drag may also begin on a label. Returns what stops it.
+ * drag may also begin on a label. In a match the keys have other work. Returns
+ * what stops it.
  */
-export function gestures(view: HTMLElement, hands: Hands): () => void {
+export function gestures(view: HTMLElement, hands: Hands, keys = true): () => void {
   const down = new Map<number, { x: number; y: number }>();
   let start = { x: 0, y: 0 };
   let dragged = false;
@@ -67,7 +68,7 @@ export function gestures(view: HTMLElement, hands: Hands): () => void {
     hands.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode === 1 ? 20 : 1))) * 0.003));
   }, { signal, passive: false });
   view.addEventListener("contextmenu", (e) => { e.preventDefault(); }, { signal });
-  window.addEventListener("keydown", (e) => {
+  if (keys) window.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const act = {
       ArrowLeft: () => { hands.drag(40, 0, 0, 0); },

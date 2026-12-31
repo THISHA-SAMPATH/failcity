@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "./App";
 import type { Game, GameState, Request } from "./game/game";
-import { ActKind, Phase, Role, RoomSchema, RulebookSchema, State, ViewSchema } from "./gen/failcity/v1/game_pb";
+import { ActKind, CallKind, HeardCallSchema, Phase, Role, RoomSchema, RulebookSchema, State, ViewSchema } from "./gen/failcity/v1/game_pb";
 
 // Notes all that the 3D city is told, because jsdom cannot draw it.
 const { told, city } = vi.hoisted(() => ({ told: [] as string[], city: { slow: undefined as (() => void) | undefined, breaks: false, under: "" } }));
@@ -16,8 +16,8 @@ vi.mock("./explore/explorer", () => ({
     return new Proxy({}, {
       get: (_target, name) => (...a: unknown[]) => {
         if (name === "at") return city.under ? { kind: "place", id: city.under } : undefined;
-        if (name !== "relabel") told.push(`${String(name)} ${a.join(" ")}`);
-        return undefined;
+        if (name !== "relabel") told.push(`${String(name)} ${a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ")}`);
+        return name === "enter" ? Promise.resolve() : undefined;
       },
     });
   },
@@ -70,7 +70,7 @@ const sign = (name: string) => screen.getByRole("button", { name: new RegExp(`^$
 const world = () => document.querySelector(".world");
 const toggle = () => screen.queryByRole("button", { name: "City in 3D" });
 
-test("what only one role knows never reaches the 3D city", async () => {
+test("the 3D city is told only what the player already sees", async () => {
   const secrets: [Role, View][] = [
     [Role.FIXER, {}],
     [Role.WATCHER, { symptoms: { items: [{ district: "power", code: "queue-growing" }] }, readings: { items: [{ district: "power", codes: ["wait-high"] }] } }],
@@ -79,16 +79,25 @@ test("what only one role knows never reaches the 3D city", async () => {
     [Role.TRICKSTER, { attacks: { items: [{ id: "fog", district: "hospital" }] }, fakesLeft: 1 }],
     [Role.TIMER, { attacks: { items: [{ id: "echo", district: "exchange" }] }, keeperEnergy: 2 }],
   ];
-  const seen: string[][] = [];
+  const seen = new Map<Role, string[]>();
   for (const [role, view] of secrets) {
     told.length = 0;
     await play(role, view);
     show({ ...view, tick: 101, districts: states({ water: State.DOWN, hospital: State.DOWN }) });
-    seen.push([...told]);
+    seen.set(role, [...told]);
     cleanup();
   }
-  expect(seen[0]?.some((s) => s.startsWith("dim hospital 0"))).toBe(true);
-  for (const s of seen) expect(s).toEqual(seen[0]);
+  const plain = seen.get(Role.FIXER) ?? [];
+  expect(plain.some((s) => s.startsWith("dim hospital 0"))).toBe(true);
+  expect(seen.get(Role.WATCHER)).toEqual(plain);
+  expect(seen.get(Role.DETECTIVE)).toEqual(plain);
+  // The Breakers also see their own attacks, but not the other end of a road.
+  const more = [[Role.PLANNER, 'strike metro ["slow-road"] false'], [Role.TRICKSTER, 'strike hospital ["fog"] false'], [Role.TIMER, 'strike exchange ["echo"] false']] as const;
+  for (const [role, strike] of more) {
+    const all = seen.get(role) ?? [];
+    expect(all.filter((s) => s.startsWith("strike"))).toEqual([strike]);
+    expect(all.filter((s) => !s.startsWith("strike"))).toEqual(plain);
+  }
 });
 
 test("the buildings follow the states, and only news is shown slowly", async () => {
@@ -156,4 +165,46 @@ test("a 3D city that fails or is too slow makes way for the simple view", async 
   fireEvent.click(toggle() ?? document.body);
   act(() => { city.slow?.(); });
   expect(world()).not.toBeNull();
+});
+
+test("an attack is shown until it ends", async () => {
+  await play(Role.TIMER, { attacks: { items: [{ id: "echo", district: "exchange" }] } });
+  told.length = 0;
+  show({ tick: 101, attacks: { items: [{ id: "echo", district: "exchange" }] } });
+  expect(told).toEqual([]);
+  show({ tick: 102, attacks: { items: [] } });
+  expect(told).toEqual(["strike exchange [] false"]);
+});
+
+test("the Fixer sees the helicopter, and a team its calls", async () => {
+  await play(Role.FIXER);
+  told.length = 0;
+  const results = { items: [{ tick: 101, tool: "restart", district: "water", result: "repairing" }] };
+  state = { ...state, calls: [create(HeardCallSchema, { tick: 101, from: Role.WATCHER, kind: CallKind.LOOK_AT, district: "metro" })] };
+  show({ tick: 102, results });
+  expect(told).toEqual(['keepers [{"place":"water","does":"mend"}]', 'beams ["metro"]']);
+  told.length = 0;
+  show({ tick: 103, results });
+  expect(told).toEqual([]);
+  show({ tick: 190, results });
+  expect(told).toEqual(expect.arrayContaining(["keepers []", "beams []"]));
+});
+
+test("a player can look inside, and act from there", async () => {
+  await play(Role.FIXER);
+  fireEvent.click(screen.getByRole("button", { name: "Look inside Hospital" }));
+  await act(async () => { await Promise.resolve(); });
+  expect(told).toContain("enter hospital");
+  fireEvent.click(screen.getByRole("button", { name: /Restart/ }));
+  fireEvent.click(world() ?? document.body, { clientX: 5, clientY: 5 });
+  await act(async () => { await Promise.resolve(); });
+  expect(asked).toMatchObject([{ case: "act", value: { district: "hospital" } }]);
+  told.length = 0;
+  fireEvent.click(screen.getByRole("button", { name: "Go outside" }));
+  expect(told).toContain("visit ");
+  expect(screen.queryByRole("button", { name: "Go outside" })).toBeNull();
+  // The keys choose among all districts, so they lead outside as well.
+  fireEvent.click(screen.getByRole("button", { name: "Look inside Metro" }));
+  fireEvent.keyDown(window, { key: "ArrowRight" });
+  expect(screen.queryByRole("button", { name: "Go outside" })).toBeNull();
 });

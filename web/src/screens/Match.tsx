@@ -169,6 +169,7 @@ const Board = memo(function Board({ game, role, view, rulebook, calls, three }: 
   const city = useRef<HTMLUListElement>(null);
   const ground = useRef<Ground>(null);
   const [read, setRead] = useState("");
+  const [inside, setInside] = useState("");
 
   const tick = view.tick ?? 0;
   const energy = view.energy ?? 0;
@@ -245,7 +246,18 @@ const Board = memo(function Board({ game, role, view, rulebook, calls, three }: 
   const focus = (i: number) => {
     const n = rulebook.districts.length;
     at.current = (i + n) % n;
-    city.current?.querySelectorAll<HTMLElement>("button[data-district]")[at.current]?.focus();
+    const go = (tries = 0) => {
+      const e = city.current?.querySelectorAll<HTMLElement>("button[data-district]")[at.current];
+      e?.focus();
+      if (e && e !== document.activeElement && tries > 0) setTimeout(() => { go(tries - 1); }, 50);
+    };
+    if (!inside || !three.maker) {
+      go();
+      return;
+    }
+    // The signs are outside. They are there again in the next picture, which a slow device takes long to draw.
+    setInside("");
+    setTimeout(() => { go(60); }, 50);
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -285,7 +297,7 @@ const Board = memo(function Board({ game, role, view, rulebook, calls, three }: 
     };
   }, []);
 
-  const source = useMemo(() => ({ subscribe: game.subscribe, view: () => game.get().view }), [game]);
+  const source = useMemo(() => ({ subscribe: game.subscribe, view: () => game.get().view, calls: () => game.get().calls, ticksPerSecond: rulebook.ticksPerSecond }), [game, rulebook]);
 
   const button = (p: Pick, inside: React.ReactNode, hotkey?: number, faint = false) => (
     <PickButton
@@ -338,8 +350,8 @@ const Board = memo(function Board({ game, role, view, rulebook, calls, three }: 
     <>
       {three.maker ? (
         <div className="stage">
-          <City3D maker={three.maker} source={source} ground={ground} onTap={(d) => { play(pick, d); }} onFail={three.fail} onSlow={three.slow}>
-            <ul className={pick ? "signs aiming" : "signs"} ref={city}>
+          <City3D maker={three.maker} source={source} inside={inside} ground={ground} onTap={(d) => { play(pick, d); }} onOutside={() => { setInside(""); }} onFail={three.fail} onSlow={three.slow}>
+            <ul className={pick ? "signs aiming" : "signs"} hidden={inside !== ""} ref={city}>
               {view.districts?.items.map((d, i) => (
                 <li key={d.id}>
                   <button className={`spot sign ${states[d.state].id}`} data-spot={d.id} data-district={d.id} onFocus={() => { at.current = i; }} onClick={() => { play(pick, d.id); }}>
@@ -349,6 +361,11 @@ const Board = memo(function Board({ game, role, view, rulebook, calls, three }: 
                 </li>
               ))}
             </ul>
+            {view.districts?.items.filter((d) => d.id === inside).map((d) => (
+              <p key={d.id} className={`here ${states[d.state].id}`}>
+                <i aria-hidden="true">{states[d.state].shape}</i> <b>{place(d.id)}</b> <State id={states[d.state].id} />
+              </p>
+            ))}
           </City3D>
           <ul className="facts" tabIndex={0} aria-label={t("match.known")}>
             {view.districts?.items.map((d) => (
@@ -356,7 +373,12 @@ const Board = memo(function Board({ game, role, view, rulebook, calls, three }: 
                 <p>
                   <b>{place(d.id)}</b> <State id={states[d.state].id} /> <Needs id={d.id} view={view} />
                 </p>
-                <button aria-label={t("match.close", { place: place(d.id) })} onClick={() => { setRead(""); }}>✕</button>
+                {d.id !== inside && (
+                  <button className="enter-room" aria-label={t("match.inside.of", { place: place(d.id) })} onClick={() => { setRead(""); setInside(d.id); }}>
+                    {t("match.inside")}
+                  </button>
+                )}
+                <button className="shut" aria-label={t("match.close", { place: place(d.id) })} onClick={() => { setRead(""); }}>✕</button>
                 <DistrictFacts id={d.id} view={view} seconds={seconds} />
               </li>
             ))}

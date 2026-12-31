@@ -64,6 +64,7 @@ type Hub struct {
 
 	busy   sync.WaitGroup
 	keeper *keeper // nil if no other server can reach the log
+	die    func()  // kills this server for the Storm, nil if there is none
 
 	mu      sync.Mutex
 	rooms   map[string]*room

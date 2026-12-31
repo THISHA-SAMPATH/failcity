@@ -142,6 +142,23 @@ func (m *mortal) Leave(server string) {
 	}
 }
 
+func (m *mortal) Claim(string) (bool, error) {
+	if err := m.reach(time.Second); err != nil {
+		return false, err
+	}
+	return m.beats.claim(), nil
+}
+
+// kill is what the server does to itself in the Storm.
+func (m *mortal) kill(count *atomic.Int32) {
+	m.mu.Lock()
+	m.dead = true
+	close(m.died)
+	count.Add(1)
+	m.mu.Unlock()
+	<-m.gone
+}
+
 // inLastingWorld is a world whose log survives its match servers.
 func inLastingWorld(t *testing.T, f func(w *world)) {
 	t.Helper()

@@ -66,6 +66,9 @@ func run(ctx context.Context) error {
 	}
 	defer done()
 	hub := room.NewHub(ctx, cfg, levels, log, results, room.DefaultLimits())
+	if os.Getenv("STORM") == "on" {
+		hub.AllowStorm(die)
+	}
 	if signs != nil {
 		if err := hub.Share(signs); err != nil {
 			return err
@@ -80,6 +83,13 @@ func run(ctx context.Context) error {
 	}
 	hub.Wait() // the rooms still have to be saved, or the players told
 	return nil
+}
+
+// die ends the program as a crash would. A proper stop would hand the matches
+// over, and that is not what the Storm is about.
+func die() {
+	_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+	os.Exit(137) //nolint:mnd // The first program in a container ignores its own SIGKILL.
 }
 
 // openLog uses NATS if it is set. It never falls back to the memory by itself,

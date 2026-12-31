@@ -135,6 +135,10 @@ type room struct {
 	calls     []said
 	tally     *tally
 
+	storm    bool // the host wants it
+	struckAt time.Time
+	report   *pb.StormReport // nil until it has struck. Never changed, only replaced.
+
 	at        Place // the end of this room's log
 	savedTick int
 	number    uint64    // rises with every new owner
@@ -284,7 +288,7 @@ func (r *room) onTick(now time.Time) {
 			r.close(RoomIdle)
 		}
 	case pb.Phase_PHASE_PLAYING:
-		if r.waiting(now) {
+		if r.waiting(now) || !r.calm(now) {
 			return
 		}
 		due := int(now.Sub(r.startedAt) / r.hub.tick)
@@ -295,6 +299,7 @@ func (r *room) onTick(now time.Time) {
 		for r.phase == pb.Phase_PHASE_PLAYING && !r.closed && r.tick < due {
 			r.step(now)
 		}
+		r.strike(now)
 	case pb.Phase_PHASE_OVER:
 		if now.Sub(r.overAt) >= r.hub.limits.AfterMatch {
 			r.close(RoomClosed)
@@ -436,7 +441,7 @@ func (r *room) rematch(p *player) string {
 		return ""
 	}
 	r.phase, r.activeAt = pb.Phase_PHASE_LOBBY, time.Now()
-	r.id, r.match, r.table, r.tally = "", nil, nil, nil
+	r.id, r.match, r.table, r.tally, r.report = "", nil, nil, nil, nil
 	r.tick, r.savedTick, r.changed = 0, 0, true
 	r.after = append(r.after, func() {
 		for _, q := range r.players {
@@ -628,6 +633,7 @@ func (r *room) request(p *player, m *pb.ClientMessage) string {
 			return UnknownLevel
 		}
 		r.beginner, r.level = b.Settings.GetBeginner(), b.Settings.GetBotLevel()
+		r.storm = b.Settings.GetStorm() && r.hub.canStorm()
 		r.changed = true
 		return ""
 	case *pb.ClientMessage_Rematch:
@@ -752,6 +758,7 @@ func (r *room) tellRoom() {
 		m := &pb.Room{
 			Phase: r.phase, CityMode: pb.CityMode_CITY_MODE_SIMULATED,
 			Beginner: r.beginner, BotLevel: r.level, Host: r.players[0].name, You: p.name,
+			Storm: r.storm && r.hub.canStorm(), CanStorm: r.hub.canStorm(), StormReport: r.report,
 		}
 		for role := rules.Watcher; role <= rules.Timer; role++ {
 			s := &pb.Seat{Role: roleToWire(role), Bot: true}

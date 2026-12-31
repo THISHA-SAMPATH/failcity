@@ -39,12 +39,13 @@ type processes struct {
 	nats *server
 	bin  string
 	all  []*program
+	env  []string
 }
 
-func newProcesses(t *testing.T) *processes {
+func newProcesses(t *testing.T, env ...string) *processes {
 	t.Helper()
 	n := newServer(t)
-	p := &processes{t: t, nats: n, bin: filepath.Join(t.TempDir(), "match")}
+	p := &processes{t: t, nats: n, bin: filepath.Join(t.TempDir(), "match"), env: env}
 	build := exec.CommandContext(t.Context(), "go", "build", "-o", p.bin, "../../cmd/match") //nolint:gosec // A file of the test.
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
@@ -70,6 +71,7 @@ func (p *processes) start(one *program) {
 	c.Dir = "../../"
 	c.Env = append(os.Environ(), "MATCH_ADDR="+one.addr, "NATS_URL=nats://127.0.0.1:"+p.nats.port,
 		"RESULTS_FILE="+filepath.Join(p.t.TempDir(), "results.jsonl"))
+	c.Env = append(c.Env, p.env...)
 	if err := c.Start(); err != nil {
 		p.t.Fatal(err)
 	}
@@ -128,6 +130,8 @@ type browser struct {
 	gap       time.Duration // the longest time without a new tick
 	goodbye   string
 	tries     int
+	storm     bool
+	report    *pb.StormReport
 }
 
 func (b *browser) playFor(d time.Duration) {
@@ -178,7 +182,9 @@ func (b *browser) connect(end time.Time) {
 		}
 		b.waiting, b.asked = true, time.Now()
 		ask := &pb.ClientMessage{Id: b.id, Body: &pb.ClientMessage_Start{Start: &pb.Start{}}}
-		if b.id > 2 {
+		if b.id == 2 && b.storm {
+			ask.Body = &pb.ClientMessage_Settings{Settings: &pb.Settings{BotLevel: "normal", Storm: true}}
+		} else if b.id > 3 {
 			ask.Body = &pb.ClientMessage_Say{Say: &pb.Say{Kind: pb.CallKind_CALL_KIND_LOOK_AT, District: "water"}}
 		}
 		if wire.Write(ctx, c, time.Second, ask) != nil {
@@ -200,6 +206,9 @@ func (b *browser) receive(m *pb.ServerMessage) {
 	case *pb.ServerMessage_Goodbye:
 		b.goodbye = x.Goodbye.GetReason()
 	case *pb.ServerMessage_Update:
+		if r := x.Update.GetRoom(); r != nil {
+			b.report = r.GetStormReport()
+		}
 		if v := x.Update.GetView(); v != nil && v.GetTick() != b.tick {
 			if v.GetTick() < b.tick {
 				b.back = max(b.back, b.tick-v.GetTick())
@@ -217,7 +226,7 @@ func (b *browser) receive(m *pb.ServerMessage) {
 				continue
 			}
 			b.waiting = false
-			if a.GetReason() == "" && b.id > 2 {
+			if a.GetReason() == "" && b.id > 3 {
 				b.confirmed = append(b.confirmed, b.id)
 			}
 		}
@@ -290,7 +299,7 @@ func (p *processes) play() *browser {
 	g := gateway.New([]string{"ws://" + p.all[0].addr + "/play", "ws://" + p.all[1].addr + "/play"}, http.DefaultClient, nil, gateway.DefaultLimits())
 	front := httptest.NewServer(g)
 	p.t.Cleanup(front.Close)
-	b := &browser{t: p.t, to: "ws" + strings.TrimPrefix(front.URL, "http")}
+	b := &browser{t: p.t, to: "ws" + strings.TrimPrefix(front.URL, "http"), storm: slices.Contains(p.env, "STORM=on")}
 	b.playFor(4 * time.Second)
 	if b.tick == 0 {
 		p.t.Fatalf("the match has not begun: %q", b.goodbye)
@@ -323,6 +332,54 @@ func TestProcessKills(t *testing.T) {
 	t.Logf("the match stood still for %v in the middle, %v at best and %v at worst", gaps[len(gaps)/2], gaps[0], gaps[len(gaps)-1])
 	if worst := gaps[len(gaps)-1]; worst > 6*time.Second {
 		t.Errorf("a takeover took %v", worst)
+	}
+}
+
+// The Storm, with programs that really kill themselves. STORMS sets how many,
+// for measuring.
+func TestAProcessStorm(t *testing.T) {
+	t.Parallel()
+	cards, err := os.ReadFile("../../../rules/cards.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// It comes in the last 80 seconds, and nobody wants to wait for that.
+	short := filepath.Join(t.TempDir(), "cards.yaml")
+	if err := os.WriteFile(short, []byte(strings.Replace(string(cards), "seconds: 600", "seconds: 90", 1)), 0o600); err != nil { //nolint:gosec // A file of the test.
+		t.Fatal(err)
+	}
+	storms := 1
+	if n, err := strconv.Atoi(os.Getenv("STORMS")); err == nil {
+		storms = n
+	}
+	for range storms {
+		t.Run("", func(t *testing.T) {
+			t.Parallel()
+			p := newProcesses(t, "STORM=on", "CARDS_FILE="+short)
+			b := p.play()
+			first := p.owner(b.code)
+			b.gap = 0
+			for range 60 {
+				if b.report.GetOver() {
+					break
+				}
+				b.playFor(time.Second)
+			}
+			if !b.report.GetOver() {
+				t.Fatalf("no Storm at tick %d: %q", b.tick, b.goodbye)
+			}
+			_ = first.cmd.Wait()
+			if s, ok := first.cmd.ProcessState.Sys().(syscall.WaitStatus); !ok || s.Signal() != syscall.SIGKILL {
+				t.Errorf("the server ended with %v", first.cmd.ProcessState)
+			}
+			b.playFor(2 * time.Second)
+			p.check(b)
+			told := time.Duration(b.report.GetMilliseconds()) * time.Millisecond
+			if (told-b.gap).Abs() > time.Second || told > 6*time.Second {
+				t.Errorf("the report says %v, but the clock stood still for %v", told, b.gap)
+			}
+			t.Logf("the report says %v, and the clock stood still for %v", told, b.gap.Round(time.Millisecond))
+		})
 	}
 }
 

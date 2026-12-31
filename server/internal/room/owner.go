@@ -20,6 +20,9 @@ type Signs interface {
 	Beats() (map[string]uint64, error)
 	// Leave says that the server has stopped.
 	Leave(server string)
+	// Claim asks for the right to kill oneself in the Storm. For some seconds
+	// only one server gets it, or two could each count on the other.
+	Claim(server string) (bool, error)
 }
 
 const (

@@ -10,9 +10,11 @@ import (
 	"testing/synctest"
 	"time"
 
+	"failcity/server/internal/bots"
 	pb "failcity/server/internal/failcityv1"
 	"failcity/server/internal/gateway"
 	"failcity/server/internal/room"
+	"failcity/server/internal/rules"
 )
 
 // beats is the table with the signs of life.
@@ -20,6 +22,9 @@ type beats struct {
 	mu   sync.Mutex
 	last map[string]uint64
 	n    uint64
+	turn time.Time // until then nobody else may kill itself
+	// Called once, after the first claim.
+	claimed func()
 }
 
 func newBeats() *beats { return &beats{last: map[string]uint64{}} }
@@ -29,6 +34,20 @@ func (b *beats) beat(server string) {
 	defer b.mu.Unlock()
 	b.n++
 	b.last[server] = b.n
+}
+
+func (b *beats) claim() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if time.Now().Before(b.turn) {
+		return false
+	}
+	b.turn = time.Now().Add(10 * time.Second)
+	if b.claimed != nil {
+		b.claimed()
+		b.claimed = nil
+	}
+	return true
 }
 
 func (b *beats) all() map[string]uint64 {
@@ -65,6 +84,10 @@ func (s *site) start() {
 	s.mortal.beats, s.mortal.away = s.w.beats, &s.w.offline
 	hub := room.NewHub(ctx, s.w.cfg, s.w.levels, s.mortal, s.w.saved, s.w.limits)
 	hub.SetSeed(7)
+	if s.w.storms != nil {
+		own := s.mortal
+		hub.AllowStorm(func() { own.kill(s.w.storms) })
+	}
 	if err := hub.Share(s.mortal); err != nil {
 		s.w.t.Error(err)
 	}
@@ -116,10 +139,15 @@ func (w *world) owner(code string) *site {
 func inTwoServers(t *testing.T, f func(w *world)) {
 	t.Helper()
 	cfg, levels := load(t)
+	twoServers(t, cfg, levels, nil, f)
+}
+
+func twoServers(t *testing.T, cfg rules.Config, levels []bots.Level, storms *atomic.Int32, f func(w *world)) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		w := &world{
 			t: t, log: room.NewMemoryLog(), saved: &results{}, front: newPipes(), cfg: cfg, levels: levels,
-			limits: room.DefaultLimits(), end: make(chan struct{}), beats: newBeats(),
+			limits: room.DefaultLimits(), end: make(chan struct{}), beats: newBeats(), storms: storms,
 		}
 		var ends []func() error
 		hosts := map[string]*pipes{}

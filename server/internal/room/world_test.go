@@ -174,6 +174,7 @@ type world struct {
 	beats   *beats
 	offline atomic.Bool // nobody reaches the log
 	code    atomic.Value
+	storms  *atomic.Int32 // counts them, nil if they are not allowed
 }
 
 // inWorld runs f on simulated time, so a ten-minute match takes seconds.
@@ -603,6 +604,9 @@ func (w *world) sixPeople(l link) []*person {
 		if no := p.must(pick(pb.Role(role))); no != "" { //nolint:gosec // 1 to 6.
 			w.t.Fatalf("%s cannot sit down: %s", p.name, no)
 		}
+	}
+	if w.storms != nil {
+		_ = people[1].must(stormy(true))
 	}
 	if no := people[1].must(start()); no != "" {
 		w.t.Fatalf("cannot start: %s", no)

@@ -64,7 +64,11 @@ func (r *room) append(rec *logpb.Record, whole bool) error {
 }
 
 func (r *room) snapshot() (*logpb.Snapshot, error) {
-	s := &logpb.Snapshot{Phase: r.phase, Beginner: r.beginner, BotLevel: r.level, Owner: r.hub.name(), Number: r.number}
+	s := &logpb.Snapshot{Phase: r.phase, Beginner: r.beginner, BotLevel: r.level, Owner: r.hub.name(), Number: r.number,
+		Storm: r.storm, StormReport: r.report}
+	if r.report != nil {
+		s.StruckAtUnixMs = r.struckAt.UnixMilli()
+	}
 	for _, p := range r.players {
 		q := &logpb.Player{Nickname: p.name, TokenHash: p.token[:], Role: roleToWire(p.role), HighestId: p.highest, Calls: p.box.heard(), Away: p.away}
 		for _, id := range slices.Sorted(maps.Keys(p.answered)) {
@@ -206,6 +210,7 @@ func (h *Hub) revive(code string, records [][]byte, at Place) (*room, *Result, e
 func (r *room) load(s *logpb.Snapshot) error {
 	r.phase, r.beginner, r.level = s.GetPhase(), s.GetBeginner(), s.GetBotLevel()
 	r.number = s.GetNumber()
+	r.storm, r.report, r.struckAt = s.GetStorm(), s.GetStormReport(), time.UnixMilli(s.GetStruckAtUnixMs())
 	for _, q := range s.GetPlayers() {
 		p := newPlayer(q.GetNickname(), &pb.Welcome{Code: r.code, Rulebook: r.hub.rulebook})
 		if copy(p.token[:], q.GetTokenHash()) != len(p.token) {

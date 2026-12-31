@@ -13,6 +13,7 @@ type table struct {
 func (t *table) Beat(string) error                 { return t.err }
 func (t *table) Beats() (map[string]uint64, error) { return t.all, t.err }
 func (t *table) Leave(string)                      {}
+func (t *table) Claim(string) (bool, error)        { return true, t.err }
 
 // A server may have started since we last looked, or while we were asleep.
 func TestAnUnknownOwnerIsLookedUp(t *testing.T) {

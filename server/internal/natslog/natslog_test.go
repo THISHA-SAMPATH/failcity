@@ -285,6 +285,25 @@ func TestSignsOfLife(t *testing.T) {
 	}
 }
 
+func TestOneStormAtATime(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	one, two := s.open(), s.open()
+	if ok, err := one.Claim("one"); !ok || err != nil {
+		t.Fatalf("the first server may not: %v", err)
+	}
+	if ok, err := two.Claim("two"); ok || err != nil {
+		t.Fatalf("two servers may strike at once (%v)", err)
+	}
+	if all, _ := one.Beats(); len(all) != 0 {
+		t.Errorf("a claim looks like a server: %v", all)
+	}
+	time.Sleep(12 * time.Second)
+	if ok, err := two.Claim("two"); !ok || err != nil {
+		t.Errorf("nobody may strike any more: %v", err)
+	}
+}
+
 func TestOpenGivesUp(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)

@@ -32,6 +32,8 @@ const (
 
 	// Long enough for a paused server to be missed, not found missing.
 	signsStay = 10 * time.Minute
+	// By then a killed server is known to be dead, or is back.
+	stormTurn = 10 * time.Second
 
 	tryFor  = time.Second     // one attempt to reach the server
 	giveUp  = 5 * time.Second // all attempts for one record
@@ -44,6 +46,7 @@ type Log struct {
 	js     jetstream.JetStream
 	stream jetstream.Stream
 	signs  jetstream.KeyValue
+	storms jetstream.KeyValue
 }
 
 // Open connects and waits for the server until ctx ends.
@@ -93,7 +96,15 @@ func open(ctx context.Context, url string) (*Log, error) {
 		conn.Close()
 		return nil, err
 	}
-	return &Log{conn: conn, js: js, stream: stream, signs: signs}, nil
+	storms, err := js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
+		// A table of its own, because every key in the other one is a server.
+		Bucket: "STORMS", History: 1, TTL: stormTurn, MaxBytes: 1 << 20, Storage: jetstream.FileStorage,
+	})
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return &Log{conn: conn, js: js, stream: stream, signs: signs, storms: storms}, nil
 }
 
 // Close ends the connection.
@@ -272,4 +283,15 @@ func (l *Log) Leave(server string) {
 	if err := l.signs.Purge(ctx, server); err != nil {
 		slog.Warn("cannot say goodbye to the other servers", "err", err)
 	}
+}
+
+// Claim lets one server at a time kill itself.
+func (l *Log) Claim(server string) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), tryFor)
+	defer cancel()
+	_, err := l.storms.Create(ctx, "turn", []byte(server))
+	if errors.Is(err, jetstream.ErrKeyExists) {
+		return false, nil
+	}
+	return err == nil, err
 }

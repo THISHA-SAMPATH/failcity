@@ -46,6 +46,8 @@ cd server
 addr_a="${MATCH_ADDR:-127.0.0.1:8081}"
 addr_b="${MATCH_ADDR_B:-127.0.0.1:8083}"
 export MATCH_URL="ws://$addr_a/play,ws://$addr_b/play"
+# Lets a host choose that the game kills one of its own servers.
+export STORM="${STORM:-on}"
 again() {
   trap 'kill "$match" 2>/dev/null; wait "$match"; exit' TERM INT
   while true; do

@@ -8,6 +8,7 @@ import { Home } from "./screens/Home";
 import { Lobby } from "./screens/Lobby";
 import { Match } from "./screens/Match";
 import { Result } from "./screens/Result";
+import { Storm } from "./screens/Storm";
 import { Soundscape } from "./sound/soundscape";
 import { t } from "./text";
 
@@ -24,7 +25,8 @@ export function App({ game }: { game: Game }) {
   if (!room || !rulebook) {
     return <Home game={game} state={state} />;
   }
-  const lost = state.link !== "on" && (
+  const report = room.stormReport;
+  const lost = state.link !== "on" && !(report && !report.over) && (
     <p className="banner" role="alert">
       {t("link.lost")}
     </p>
@@ -34,6 +36,7 @@ export function App({ game }: { game: Game }) {
     return (
       <>
         {lost}
+        {report && <Storm report={report} />}
         <Match key={role} game={game} sound={sound} role={role} room={room} view={view} rulebook={rulebook} calls={state.calls} />
       </>
     );

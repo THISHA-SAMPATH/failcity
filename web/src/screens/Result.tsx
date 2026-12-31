@@ -4,6 +4,7 @@ import type { Game } from "../game/game";
 import { isBreaker } from "../game/roles";
 import { Phase, type Role, type Room, type View } from "../gen/failcity/v1/game_pb";
 import { named, t } from "../text";
+import { seconds } from "./Storm";
 
 interface Props {
   game: Game;
@@ -18,6 +19,7 @@ export function Result({ game, room, role, view, questions }: Props) {
   const [again, setAgain] = useState<boolean>();
   const [no, setNo] = useState("");
   const fell = view?.outcome === "breakers-win";
+  const storm = room.stormReport;
   const people = (view?.people ?? 0).toLocaleString("en");
 
   const send = async () => {
@@ -35,6 +37,7 @@ export function Result({ game, room, role, view, questions }: Props) {
         <>
           <h1>{t(fell === isBreaker(role) ? "end.won" : "end.lost")}</h1>
           <p>{t(fell ? "end.breakers" : "end.keepers", { people })}</p>
+          {storm?.over && <p>{storm.milliseconds > 0 ? t("storm.result", { seconds: seconds(storm) }) : t("storm.result_untimed")}</p>}
         </>
       )}
       {questions ? (

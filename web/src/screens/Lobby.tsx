@@ -14,7 +14,9 @@ export function Lobby({ game, room, code, rulebook }: { game: Game; room: Room; 
     const reason = await game.ask(r);
     setNo(reason && named(`refused.${reason}`));
   };
-  const settings = (beginner: boolean, botLevel: string) => void ask({ case: "settings", value: { beginner, botLevel } });
+  // The server takes them all at once, so the others are sent along.
+  const settings = (change: { beginner?: boolean; botLevel?: string; storm?: boolean }) =>
+    void ask({ case: "settings", value: { beginner: room.beginner, botLevel: room.botLevel, storm: room.storm, ...change } });
   const who = (s: Seat) => {
     if (!s.nickname) return t("room.free");
     if (s.role === mine) return t("room.you");
@@ -56,7 +58,7 @@ export function Lobby({ game, room, code, rulebook }: { game: Game; room: Room; 
       <div className="settings">
         <label>
           {t("room.bots")}{" "}
-          <select value={room.botLevel} disabled={!host} onChange={(e) => { settings(room.beginner, e.target.value); }}>
+          <select value={room.botLevel} disabled={!host} onChange={(e) => { settings({ botLevel: e.target.value }); }}>
             {rulebook.botLevels.map((l) => (
               <option key={l} value={l}>
                 {named(`bots.${l}`)}
@@ -69,13 +71,23 @@ export function Lobby({ game, room, code, rulebook }: { game: Game; room: Room; 
           <select
             value={room.beginner ? "beginner" : "normal"}
             disabled={!host}
-            onChange={(e) => { settings(e.target.value === "beginner", room.botLevel); }}
+            onChange={(e) => { settings({ beginner: e.target.value === "beginner" }); }}
           >
             <option value="normal">{t("room.energy.normal")}</option>
             <option value="beginner">{t("room.energy.beginner")}</option>
           </select>
         </label>
+        {room.canStorm && (
+          <label>
+            {t("room.storm")}{" "}
+            <select value={room.storm ? "on" : "off"} disabled={!host} onChange={(e) => { settings({ storm: e.target.value === "on" }); }}>
+              <option value="off">{t("room.storm.off")}</option>
+              <option value="on">{t("room.storm.on")}</option>
+            </select>
+          </label>
+        )}
       </div>
+      {room.canStorm && <p><small>{t("room.storm.about")}</small></p>}
       <p role="status">{no}</p>
       {host ? (
         <button className="main" onClick={() => void ask({ case: "start", value: {} })}>

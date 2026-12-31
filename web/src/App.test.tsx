@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import en from "../../locales/en.json";
 import { App } from "./App";
@@ -153,7 +153,7 @@ test("the lobby lets the host choose and start, and a guest only sit down", asyn
   press(/^Start/);
   expect(game.asked).toEqual([
     { case: "pickSeat", value: { role: Role.FIXER } },
-    { case: "settings", value: { beginner: false, botLevel: "hard" } },
+    { case: "settings", value: { beginner: false, botLevel: "hard", storm: false } },
     { case: "start", value: {} },
   ]);
   await answer("seat-taken");
@@ -322,4 +322,44 @@ test("a lost connection is said out loud and the match stays in sight", () => {
   game.show({ link: "lost" });
   expect(screen.getByRole("alert").textContent).toBe(en["link.lost"]);
   expect(district("Water")).toBeTruthy();
+});
+
+test("the host can choose the Storm, and other settings leave it alone", () => {
+  game.state = { ...game.state, link: "on", code: "ABCDEF", rulebook, room: room(Role.WATCHER, Phase.LOBBY) };
+  open();
+  expect(screen.queryByLabelText(en["room.storm"])).toBeNull(); // this server cannot do it
+  game.show({ room: room(Role.WATCHER, Phase.LOBBY, { canStorm: true }) });
+  fireEvent.change(screen.getByLabelText(en["room.storm"]), { target: { value: "on" } });
+  game.show({ room: room(Role.WATCHER, Phase.LOBBY, { canStorm: true, storm: true }) });
+  fireEvent.change(screen.getByLabelText(en["room.bots"]), { target: { value: "hard" } });
+  fireEvent.change(screen.getByLabelText(en["room.energy"]), { target: { value: "beginner" } });
+  expect(game.asked.map((r) => r.value)).toEqual([
+    { beginner: false, botLevel: "normal", storm: true },
+    { beginner: false, botLevel: "hard", storm: true },
+    { beginner: true, botLevel: "normal", storm: true },
+  ]);
+  game.show({ room: room(Role.WATCHER, Phase.LOBBY, { canStorm: true, storm: true, host: "Ben" }) });
+  expect(screen.getByLabelText<HTMLSelectElement>(en["room.storm"]).disabled).toBe(true);
+});
+
+test("the Storm is announced only when the server says so, and its time stays on the result page", () => {
+  vi.useFakeTimers();
+  try {
+    play(Role.FIXER, { tools: {}, results: {} });
+    game.show({ room: room(Role.FIXER, Phase.PLAYING, { storm: true }), link: "lost" });
+    expect(screen.getByRole("alert").textContent).toBe(en["link.lost"]);
+    game.show({ room: room(Role.FIXER, Phase.PLAYING, { storm: true, stormReport: {} }) });
+    expect(screen.getAllByRole("alert").map((e) => e.textContent)).toEqual([en["storm.struck"]]);
+    const over = { storm: true, stormReport: { over: true, milliseconds: 2087 } };
+    game.show({ link: "on", room: room(Role.FIXER, Phase.PLAYING, over) });
+    expect(screen.getByRole("alert").textContent).toBe(en["storm.over"].replace("{seconds}", "2.1"));
+    act(() => { vi.advanceTimersByTime(13_000); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    game.show({ room: room(Role.FIXER, Phase.OVER, over), view: create(ViewSchema, { ...common, outcome: "keepers-win" }) });
+    expect(screen.getByText(en["storm.result"].replace("{seconds}", "2.1"))).toBeTruthy();
+    game.show({ room: room(Role.FIXER, Phase.OVER, { stormReport: { over: true } }) });
+    expect(screen.getByText(en["storm.result_untimed"])).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -40,6 +40,9 @@ button:disabled, select:disabled { color: #a9bfc1; cursor: default; }
 .main:disabled { box-shadow: 0 5px 0 #7f938e; background: var(--worn); color: #3a5057; }
 .logo { font-size: 2.6rem; letter-spacing: -0.01em; text-shadow: 0 4px 0 #5c7d7f; }
 .banner { background: var(--deep); border-left: 4px solid var(--breaker); padding: 0.5rem 0.75rem; }
+/* Over the city, so that no card moves under a finger. */
+.storm { position: fixed; inset: 4.1rem 0.75rem auto; z-index: 5; max-width: 34rem; margin: 0 auto; padding: 0.6rem 0.9rem; background: var(--deep); border-left: 4px solid var(--breaker); pointer-events: none; }
+@media (min-width: 64rem) { .storm { inset: 4.1rem 16rem auto 26rem; } }
 .code { letter-spacing: 0.12em; text-transform: uppercase; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .fps { position: fixed; right: 0; bottom: 0; z-index: 9; padding: 0.25rem 0.5rem; background: var(--deep); }

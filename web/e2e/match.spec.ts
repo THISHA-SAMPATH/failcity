@@ -39,11 +39,11 @@ test("the pages around a match can be read too", async ({ page, stage }) => {
   await page.goto("/");
   await drawn(page);
   expect(await audit(page)).toEqual([]);
-  await stage.open(Role.FIXER, {}, { phase: Phase.LOBBY });
+  await stage.open(Role.FIXER, {}, { phase: Phase.LOBBY, canStorm: true, storm: true });
   await expect(page.getByRole("button", { name: "Start the match" })).toBeVisible();
   expect(await audit(page)).toEqual([]);
   stage.show({ outcome: "keepers-win" }, { phase: Phase.PLAYING, you: "Asha", host: "Asha", seats: [{ role: Role.FIXER, nickname: "Asha" }] });
-  stage.show({}, { phase: Phase.OVER, you: "Asha", host: "Asha", seats: [{ role: Role.FIXER, nickname: "Asha" }] });
+  stage.show({}, { phase: Phase.OVER, you: "Asha", host: "Asha", seats: [{ role: Role.FIXER, nickname: "Asha" }], stormReport: { over: true, milliseconds: 2087 } });
   await expect(page.getByRole("heading", { name: "You won" })).toBeVisible();
   expect(await audit(page)).toEqual([]);
 });
@@ -83,6 +83,33 @@ test("no clue covers another one", async ({ page, stage }) => {
     }).length,
   );
   expect(covered).toBe(0);
+});
+
+test("the news of the Storm leaves the match in place", async ({ page, stage }) => {
+  await stage.open(Role.FIXER, views["fixer"]?.view ?? {});
+  await drawn(page);
+  const clock = page.locator(".clock");
+  const cards = page.locator(".hand .pick").first();
+  const before = [await clock.boundingBox(), await cards.boundingBox()];
+  const room = { phase: Phase.PLAYING, you: "Asha", host: "Asha", seats: [{ role: Role.FIXER, nickname: "Asha" }], storm: true };
+  for (const stormReport of [{}, { over: true, milliseconds: 2087 }]) {
+    stage.show({}, { ...room, stormReport });
+    const news = page.getByRole("alert");
+    await expect(news).toContainText(stormReport.over ? "2.1 seconds" : "The Storm!");
+    await expect(news).toBeInViewport({ ratio: 1 });
+    expect(await audit(page)).toEqual([]);
+    expect([await clock.boundingBox(), await cards.boundingBox()]).toEqual(before);
+    // It covers neither the clock nor what the player holds, and lets every tap through.
+    const free = await page.locator(".clock, .hand .pick, .sound, .help").evaluateAll((all) => {
+      const n = document.querySelector(".storm")?.getBoundingClientRect() ?? new DOMRect();
+      return all.every((e) => {
+        const r = e.getBoundingClientRect();
+        return r.bottom <= n.top || r.top >= n.bottom || r.right <= n.left || r.left >= n.right;
+      });
+    });
+    expect(free).toBe(true);
+    expect(await news.evaluate((e) => getComputedStyle(e).pointerEvents)).toBe("none");
+  }
 });
 
 test("a caption leaves the buttons free", async ({ page, stage }) => {

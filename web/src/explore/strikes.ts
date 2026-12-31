@@ -156,6 +156,50 @@ const looks: Record<string, (s: Stage, add: (o: Object3D) => void) => Look> = {
       });
     };
   },
+  // Both road attacks show on the district's own street. Each district has the
+  // same one, so they do not tell which neighbour it is about.
+  "slow-road": (s, add) => {
+    const cars = many(new BoxGeometry(1, 1, 1), new MeshLambertMaterial(), 7);
+    const lamps = many(new BoxGeometry(1, 1, 1), glow(0xff3b30), 14);
+    add(cars);
+    add(lamps);
+    const paints = [0xf08a3c, 0xe8b04a, 0xd96c3a];
+    for (let i = 0; i < cars.count; i++) cars.setColorAt(i, paint.set(paints[i % 3] ?? 0xf08a3c));
+    return (time, k) => {
+      const long = s.way.to - s.way.from;
+      for (let i = 0; i < cars.count; i++) {
+        // They creep, stop and creep again.
+        const life = (i / cars.count + (time - Math.sin(time * 1.6) * 0.5) * 0.012) % 1;
+        const [x, z] = [s.way.x + (i % 2 ? 0.95 : -0.95), s.way.from + life * long];
+        put(cars, i, x, 1.1, z, 1.7 * k, 1.5 * k, 2.6 * k);
+        for (const side of [0, 1]) put(lamps, i * 2 + side, x + (side ? 0.55 : -0.55), 1.2, z + 1.4, 0.4 * k, 0.35 * k, 0.2 * k);
+      }
+    };
+  },
+  "cut-the-cable": (s, add) => {
+    const cable = many(new BoxGeometry(1, 1, 1), new MeshLambertMaterial({ color: 0xf2c14e, emissive: 0x6b4a10 }), 24);
+    const sparks = many(new IcosahedronGeometry(1, 0), glow(0x9fe8ff), 26);
+    add(cable);
+    add(sparks);
+    return (time, k) => {
+      const [middle, high] = [(s.way.from + s.way.to) / 2, s.room ? 3 : 7];
+      const half = Math.abs(s.way.to - s.way.from) / 2;
+      for (let i = 0; i < cable.count; i++) {
+        // Two ends that hang down where the cable is cut.
+        const way = i % 2 ? 1 : -1;
+        const near = 1 - Math.floor(i / 2) / (cable.count / 2 - 1);
+        const swing = Math.sin(time * 2 + way) * near * 0.5;
+        put(cable, i, s.way.x + swing, high - near * near * (high - 1.2), middle + way * (0.7 + (1 - near) * half), (s.room ? 0.22 : 0.5) * k, (s.room ? 0.24 + near * 0.3 : 0.5 + near * 0.8) * k, (half / 9) * k);
+      }
+      for (let i = 0; i < sparks.count; i++) {
+        const beat = time * 1.6 + scatter(i + 3);
+        const [life, round] = [beat % 1, Math.floor(beat)];
+        const turn = scatter(i * 3 + round) * 2 * Math.PI;
+        const out = life * (1 + scatter(i * 5 + round) * 3);
+        put(sparks, i, s.way.x + Math.cos(turn) * out, 1.4 + 6 * life - 7 * life * life, middle + Math.sin(turn) * out, 0.32 * (1 - life) * k);
+      }
+    };
+  },
   fog: (s, add) => {
     const cloud = many(new IcosahedronGeometry(1, 2), mist(0xe3edf0, 0.5), 34);
     add(cloud);
@@ -168,6 +212,9 @@ const looks: Record<string, (s: Stage, add: (o: Object3D) => void) => Look> = {
     };
   },
 };
+
+/** The attacks that have a look. */
+export const drawn: readonly string[] = Object.keys(looks);
 
 interface Shown {
   group: Group;

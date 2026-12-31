@@ -16,7 +16,7 @@ import {
 import { Meter } from "../city/meter";
 import { Inside } from "./inside";
 import { Outside } from "./outside";
-import type { Keeper } from "./breaker";
+import type { Flight } from "./breaker";
 import { arrange } from "./labels";
 import { places } from "./plan";
 import { advance, repairs, type Repair } from "./repair";
@@ -101,7 +101,7 @@ export class Explorer {
     this.#speed = 2.4;
     this.#sizes = new ResizeObserver(() => {
       this.#fit();
-      if (this.#kept && !this.#steered) this.#goal = this.#overview();
+      if (this.#kept && !this.#steered && !this.#room && this.#door.goal === 0) this.#goal = this.#overview();
       this.wake();
     });
     this.#sizes.observe(host);
@@ -165,8 +165,8 @@ export class Explorer {
     this.dim(id, Number(!down));
   }
 
-  /** Shows all that a Breaker has done to a district. */
-  strike(id: string, attacks: readonly string[]) {
+  /** Shows all that a Breaker has done to a district. In a match the server says how much light is left. */
+  strike(id: string, attacks: readonly string[], dims = true) {
     const old = this.#strikes.get(id);
     const all = new Map(attacks.map((a) => [a, old?.get(a) ?? this.#time]));
     this.#strikes.set(id, all);
@@ -174,19 +174,40 @@ export class Explorer {
     if (this.#place === id) this.#room?.strike(all, this.#time);
     // Without motion an attack is there at once, as it looks a moment later.
     if (this.#still.matches) this.#time += 3;
-    this.dim(id, Math.min(1, ...attacks.map((a) => leaves[a] ?? 0)));
+    if (dims) {
+      this.dim(id, Math.min(1, ...attacks.map((a) => leaves[a] ?? 0)));
+      return;
+    }
+    if (this.#still.matches) {
+      this.#outside.move(this.#time);
+      this.#room?.move(this.#time);
+    }
+    this.touch();
+  }
+
+  /** A light from the sky on each of these districts. */
+  beams(ids: readonly string[]) {
+    this.#outside.beams(ids);
+    this.touch();
   }
 
   /** Sends the computer Keepers to their places. */
-  keepers(all: readonly Keeper[]) {
+  keepers(all: readonly Flight[]) {
     this.#outside.drones.aim(
       all.map((k, i) => {
         const spot = this.#outside.spots[k.place] ?? new Vector3((i - 0.5) * 14, 12, 0);
         // Beside the name of the place, on the side of the park.
-        return { spot: new Vector3(spot.x * 0.86, spot.y + 5, spot.z * 0.86).add(new Vector3(i * 5, 0, 0)), busy: k.does === "mend" };
+        // A match looks at the city from further up, where the sign would hide it.
+        // The one in front would have it right behind its sign.
+        const aside = this.#kept && Math.abs(spot.x) < 1 ? 13 : 0;
+        const [near, high] = this.#kept ? [0.52, 13] : [0.86, spot.y + 5];
+        return { spot: new Vector3(spot.x * near, high, spot.z * near).add(new Vector3(i * 5 + aside, 0, 0)), busy: k.does === "mend" };
       }),
       this.#still.matches,
+      // In a match it takes off from the park, and is big enough to be seen from there.
+      this.#kept ? new Vector3(0, 16, 0) : undefined,
     );
+    this.#outside.drones.size(this.#kept ? 2 : 1);
     this.touch();
   }
 

@@ -30,16 +30,20 @@ export class Drones {
     }
   }
 
-  /** Where each one should be. Those without a place are not there. */
-  aim(goals: readonly { spot: Vector3; busy: boolean }[], at_once: boolean) {
+  /** Where each one should be. Those without a place are not there. A new one starts at home. */
+  aim(goals: readonly { spot: Vector3; busy: boolean }[], at_once: boolean, home?: Vector3) {
     this.#all.forEach((d, i) => {
       const g = goals[i];
-      if (g && (!d.body.visible || at_once)) d.body.position.copy(g.spot);
+      if (g && (!d.body.visible || at_once)) d.body.position.copy(at_once ? g.spot : (home ?? g.spot));
       d.body.visible = g !== undefined;
       d.busy = g?.busy ?? false;
       d.beam.visible = d.busy;
       if (g) d.goal.copy(g.spot);
     });
+  }
+
+  size(by: number) {
+    for (const d of this.#all) d.body.scale.setScalar(by);
   }
 
   move(time: number, seconds: number) {

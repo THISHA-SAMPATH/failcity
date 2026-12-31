@@ -22,6 +22,9 @@ export interface Keeper {
   left: number;
 }
 
+/** What the city needs to know of a Keeper to show it. */
+export type Flight = Pick<Keeper, "place" | "does">;
+
 export interface Raid {
   level: number;
   time: number;

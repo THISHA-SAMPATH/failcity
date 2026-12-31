@@ -4,7 +4,9 @@ import {
   CanvasTexture,
   CircleGeometry,
   Color,
+  CylinderGeometry,
   DirectionalLight,
+  DoubleSide,
   Float32BufferAttribute,
   Fog,
   Group,
@@ -186,6 +188,7 @@ export class Outside {
   #time = 0;
   #strikes: Record<string, Strikes> = {};
   readonly drones = new Drones();
+  #beams: Record<string, Mesh> = {};
 
   constructor() {
     const { scene } = this;
@@ -321,6 +324,11 @@ export class Outside {
     this.#strikes[id] = strikes;
     group.add(strikes.group);
     group.add(accident.group);
+    const beam = new Mesh(new CylinderGeometry(3, 11, 44, 28, 1, true), new MeshBasicMaterial({ color: 0xcfeaf5, transparent: true, opacity: 0.13, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }));
+    beam.position.y = 22;
+    beam.visible = false;
+    this.#beams[id] = beam;
+    group.add(beam);
     this.scene.add(group);
     group.updateMatrixWorld(true);
     this.spots[id] = group.localToWorld(new Vector3(0, plan.top, 0));
@@ -347,11 +355,17 @@ export class Outside {
     this.#strikes[id]?.set(attacks, this.#time);
   }
 
+  /** A light from the sky on each district that somebody calls about. */
+  beams(ids: readonly string[]) {
+    for (const [id, beam] of Object.entries(this.#beams)) beam.visible = ids.includes(id);
+  }
+
   /** Cars, trains and steam at a moment, in seconds. */
   move(time: number) {
     this.drones.move(time, time - this.#time);
     this.#time = time;
     for (const s of Object.values(this.#strikes)) s.move(time);
+    for (const b of Object.values(this.#beams)) b.scale.set(1 + 0.08 * Math.sin(time * 5), 1, 1 + 0.08 * Math.sin(time * 5));
     for (const [id, a] of Object.entries(this.#accidents)) a.move(time, 1 - (this.#lit[id] ?? 1), time - (this.#back[id] ?? -Infinity));
     const at = new Vector3();
     const q = new Quaternion();

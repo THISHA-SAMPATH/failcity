@@ -131,7 +131,7 @@ kbd, .keys { display: none; }
    scrolls, so nothing moves under a finger when a new clue appears. */
 @media (max-width: 47.99rem) {
   .match { height: max(100dvh, 36rem); padding: 0.25rem 0 0; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; }
-  .match header { padding: 0 0.5rem; }
+  .match header { padding: 0 0.5rem; column-gap: 0.45rem; }
   .match .sky { flex: 1 0 50%; height: 24px; margin: 0.5rem 1rem 0; overflow: visible; }
   .moon { width: 16px; height: 16px; margin: 0 0 -8px -8px; }
   .sound, .help { order: 1; align-self: center; }
@@ -213,6 +213,53 @@ kbd, .keys { display: none; }
   .hand, .talk { padding: 0.5rem 1rem 1rem; }
   .hand .picks { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); margin-top: 0.35rem; }
   .choose { padding: 0.75rem 1rem; }
+}
+
+/* The match in 3D. The signs belong to the buildings, and what the player knows
+   stands beside the city, or over it on a small screen. */
+.look { min-height: 28px; padding: 0.1rem 0.5rem; font-size: 0.8rem; font-weight: 700; }
+.look[aria-pressed="true"] { background: var(--paper); color: var(--deep); }
+.solid .stage { position: relative; min-height: 0; overflow: hidden; }
+.solid .zoom { position: absolute; right: 0.4rem; bottom: 0.4rem; }
+.solid .zoom button { min-height: 32px; padding: 0.1rem 0.5rem; font-size: 0.85rem; }
+.solid .zoom button:first-child { width: auto; white-space: nowrap; }
+.solid .zoom button + button { width: 32px; font-size: 1.1rem; }
+.signs .sign { display: flex; align-items: center; gap: 0.3rem; min-height: 32px; padding: 0.1rem 0.6rem; background: var(--deep); font-size: 0.85rem; box-shadow: 0 2px 0 var(--edge); }
+.signs i { font-style: normal; }
+.signs .slow { background: var(--slow-word); color: var(--deep); }
+.signs .down { background: var(--down-word); color: var(--deep); }
+.aiming .sign { outline: 2px dashed var(--team); outline-offset: 2px; }
+.aiming .sign:focus-visible { outline: 3px solid var(--paper); }
+.count { min-width: 1.25rem; line-height: 1.25rem; border-radius: 50%; background: var(--paper); color: var(--deep); font-size: 0.8rem; text-align: center; }
+.facts { overflow-y: auto; background: var(--deep); }
+.facts li { padding: 0.4rem 0.6rem; }
+.facts .state { font-size: 0.85rem; }
+.facts .state + .needs::before { content: "· "; }
+.facts .bubbles { position: static; }
+.facts .bubbles::after { display: none; }
+.facts q { display: block; margin: 0.2rem 0; padding: 0.15rem 0.5rem; background: var(--paper); color: var(--deep); border-radius: 8px; quotes: none; }
+.facts button { display: none; }
+@media (max-width: 47.99rem) { .match header .look { order: 2; min-height: 24px; padding-block: 0; margin-left: auto; } }
+@media (max-width: 63.99rem) {
+  .solid .stage { min-height: 11rem; }
+  .facts { position: absolute; inset: auto 0 0; z-index: 2; max-height: 60%; }
+  .facts li { display: none; position: relative; padding-right: 3rem; }
+  .facts .read, .facts .read .usual { display: block; }
+  .stage:has(.read) .zoom { visibility: hidden; }
+  .facts button { display: block; position: absolute; top: 0.3rem; right: 0.3rem; min-height: 32px; width: 32px; padding: 0; text-align: center; }
+}
+@media (min-width: 48rem) {
+  .solid { max-width: none; }
+  .solid .sky { display: none; }
+  .solid .stage { height: max(20rem, 100vh - 26rem); margin-top: 0.5rem; }
+}
+@media (min-width: 64rem) {
+  .solid .stage { display: grid; grid-template-columns: 25rem 1fr; }
+  .solid .world { position: relative; }
+  .facts { grid-area: 1 / 1; }
+  .facts li { padding-block: 0.25rem; }
+  .facts .needs { display: inline; }
+  .facts li + li { border-top: 1px solid var(--concrete); }
 }
 
 /* The city to walk through */

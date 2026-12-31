@@ -1,6 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 
+import { City3D, type Ground } from "../city/City3D";
 import { CityArt } from "../city/CityArt";
+import { can3D, choose as remember, chosen, firstLook, load3D } from "../city/look";
+import type { Explorer } from "../explore/explorer";
 import type { Game } from "../game/game";
 import { callIds, isBreaker, roleId, states } from "../game/roles";
 import {
@@ -61,11 +64,37 @@ function pickName(p: Pick): string {
   }
 }
 
+/** The 3D city, once it is loaded and as long as the player wants it. */
+interface Three {
+  maker: typeof Explorer | undefined;
+  fail: () => void;
+  slow: () => void;
+}
+
 export function Match(props: Props) {
+  const [look, setLook] = useState(() => firstLook(localStorage));
+  const [able, setAble] = useState(can3D);
+  const [maker, setMaker] = useState<typeof Explorer>();
+  const wanted = able && look === "3d";
+  useEffect(() => {
+    if (!wanted) return;
+    load3D().then((m) => { setMaker(() => m.Explorer); }, () => { setAble(false); });
+  }, [wanted]);
+  const three = useMemo<Three>(() => ({
+    maker: wanted ? maker : undefined,
+    fail: () => { setAble(false); },
+    // Whoever asked for 3D knows that this device is slow.
+    slow: () => { if (!chosen(localStorage)) setLook("simple"); },
+  }), [wanted, maker]);
+  const change = () => {
+    const next = look === "3d" ? "simple" : "3d";
+    remember(localStorage, next);
+    setLook(next);
+  };
   return (
-    <main className={`match ${isBreaker(props.role) ? "breakers" : "keepers"}`}>
-      <Top {...props} />
-      <Board {...props} />
+    <main className={`match ${isBreaker(props.role) ? "breakers" : "keepers"}${three.maker ? " solid" : ""}`}>
+      <Top {...props} look={able && <button className="look" aria-label={t("match.look")} aria-pressed={wanted} onClick={change}>3D</button>} />
+      <Board {...props} three={three} />
     </main>
   );
 }
@@ -73,7 +102,7 @@ export function Match(props: Props) {
 const secondsLeft = (until: number, view: View, rulebook: Rulebook) =>
   Math.max(0, Math.ceil((until - (view.tick ?? 0)) / rulebook.ticksPerSecond));
 
-function Top({ view, rulebook, room, role, sound }: Props) {
+function Top({ view, rulebook, room, role, sound, look }: Props & { look: React.ReactNode }) {
   const left = secondsLeft(view.endTick ?? 0, view, rulebook);
   const people = view.people ?? 0;
   return (
@@ -83,6 +112,7 @@ function Top({ view, rulebook, room, role, sound }: Props) {
       <p className="people">{t("match.people", { people: people.toLocaleString("en") })}</p>
       <p className="goal">{t(isBreaker(role) ? "goal.breakers" : "goal.keepers", { people: goal.toLocaleString("en") })}</p>
       <p className="mode">{t(room.cityMode === CityMode.LIVE ? "mode.live" : "mode.simulated")}</p>
+      {look}
       <Help role={role} />
       <SoundButton sound={sound} />
       <Caption sound={sound} />
@@ -121,7 +151,7 @@ function countdowns({ view, rulebook }: Props): string {
 
 // The tick and the people change ten times a second and only show at the top.
 // Drawing the whole board as often makes taps feel late on a slow phone.
-function sameBoard(a: Props, b: Props): boolean {
+function sameBoard(a: Props & { three: Three }, b: Props & { three: Three }): boolean {
   const { view: oldView, ...old } = a;
   const { view, ...now } = b;
   const often = ["tick", "people", "endTick"];
@@ -130,13 +160,15 @@ function sameBoard(a: Props, b: Props): boolean {
   return same(old, now) && same(oldView, view) && countdowns(a) === countdowns(b);
 }
 
-const Board = memo(function Board({ game, role, view, rulebook, calls }: Props) {
+const Board = memo(function Board({ game, role, view, rulebook, calls, three }: Props & { three: Three }) {
   const [pick, setPick] = useState<Pick>();
   const [link, setLink] = useState<{ pick: Pick; district: string; needs: string[] }>();
   const [faking, setFaking] = useState(false);
   const [say, setSay] = useState(`${named(`job.${roleId(role)}`)} ${t("match.hint")}`);
   const at = useRef(0);
   const city = useRef<HTMLUListElement>(null);
+  const ground = useRef<Ground>(null);
+  const [read, setRead] = useState("");
 
   const tick = view.tick ?? 0;
   const energy = view.energy ?? 0;
@@ -161,6 +193,7 @@ const Board = memo(function Board({ game, role, view, rulebook, calls }: Props) 
 
   const play = (p: Pick | undefined, district: string) => {
     if (!p) {
+      setRead(district === read ? "" : district);
       setSay(t("match.pick_first"));
       return;
     }
@@ -188,6 +221,7 @@ const Board = memo(function Board({ game, role, view, rulebook, calls }: Props) 
       return;
     }
     setPick(p);
+    setRead("");
     const effect = p.do === "act" && p.kind === ActKind.PLAY_CARD ? "attack" : "tool";
     const id = p.do === "act" ? p.item : p.kind === CallKind.USE_TOOL ? p.tool : "";
     const what = id && !(p.do === "act" && p.kind === ActKind.FAKE_SYMPTOM) ? `${named(`${effect}.${id}.effect`)} ` : "";
@@ -261,6 +295,7 @@ const Board = memo(function Board({ game, role, view, rulebook, calls }: Props) 
       faint={faint}
       onPick={() => { choose(p); }}
       onDrop={(d) => { play(p, d); }}
+      at={(x, y) => ground.current?.at(x, y)}
     >
       {inside}
     </PickButton>
@@ -301,32 +336,60 @@ const Board = memo(function Board({ game, role, view, rulebook, calls }: Props) 
 
   return (
     <>
-      <div className="stage">
-        <div className="scene">
-          <ul className={pick ? "city aiming" : "city"} ref={city}>
-            {view.districts?.items.map((d, i) => (
-              <li key={d.id}>
-                <button
-                  className={`district ${states[d.state].id}`}
-                  data-district={d.id}
-                  onFocus={() => { at.current = i; }}
-                  onClick={() => { play(pick, d.id); }}
-                >
-                  <span className="art" data-art={d.id} />
-                  <span className="name">
-                    <b>{place(d.id)}</b> <Needs id={d.id} view={view} />
-                  </span>
-                  <span className="state">
-                    <i aria-hidden="true">{states[d.state].shape}</i> {named(`state.${states[d.state].id}`)}
-                  </span>
-                  <DistrictFacts id={d.id} view={view} seconds={seconds} />
-                </button>
+      {three.maker ? (
+        <div className="stage">
+          <City3D maker={three.maker} source={source} ground={ground} onTap={(d) => { play(pick, d); }} onFail={three.fail} onSlow={three.slow}>
+            <ul className={pick ? "signs aiming" : "signs"} ref={city}>
+              {view.districts?.items.map((d, i) => (
+                <li key={d.id}>
+                  <button className={`spot sign ${states[d.state].id}`} data-spot={d.id} data-district={d.id} onFocus={() => { at.current = i; }} onClick={() => { play(pick, d.id); }}>
+                    <i aria-hidden="true">{states[d.state].shape}</i> <b>{place(d.id)}</b> <State id={states[d.state].id} />
+                    <Clues count={cluesOf(d.id, view)} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </City3D>
+          <ul className="facts" tabIndex={0} aria-label={t("match.known")}>
+            {view.districts?.items.map((d) => (
+              <li key={d.id} className={d.id === read ? "read" : ""}>
+                <p>
+                  <b>{place(d.id)}</b> <State id={states[d.state].id} /> <Needs id={d.id} view={view} />
+                </p>
+                <button aria-label={t("match.close", { place: place(d.id) })} onClick={() => { setRead(""); }}>✕</button>
+                <DistrictFacts id={d.id} view={view} seconds={seconds} />
               </li>
             ))}
           </ul>
-          <CityArt source={source} />
         </div>
-      </div>
+      ) : (
+        <div className="stage">
+          <div className="scene">
+            <ul className={pick ? "city aiming" : "city"} ref={city}>
+              {view.districts?.items.map((d, i) => (
+                <li key={d.id}>
+                  <button
+                    className={`district ${states[d.state].id}`}
+                    data-district={d.id}
+                    onFocus={() => { at.current = i; }}
+                    onClick={() => { play(pick, d.id); }}
+                  >
+                    <span className="art" data-art={d.id} />
+                    <span className="name">
+                      <b>{place(d.id)}</b> <Needs id={d.id} view={view} />
+                    </span>
+                    <span className="state">
+                      <i aria-hidden="true">{states[d.state].shape}</i> {named(`state.${states[d.state].id}`)}
+                    </span>
+                    <DistrictFacts id={d.id} view={view} seconds={seconds} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <CityArt source={source} />
+          </div>
+        </div>
+      )}
 
       <ul className="feed" aria-label={t("match.heard")}>
         {feed.length === 0 && <li>{t("match.quiet")}</li>}
@@ -429,6 +492,24 @@ const Board = memo(function Board({ game, role, view, rulebook, calls }: Props) 
     </>
   );
 }, sameBoard);
+
+const State = ({ id }: { id: string }) => <span className={id === "working" ? "unseen" : "state"}>{named(`state.${id}`)}</span>;
+
+function Clues({ count }: { count: number }) {
+  return count > 0 && (
+    <span className="count">
+      <span className="unseen">{t("match.clues", { n: count })}</span>
+      <span aria-hidden="true">{count}</span>
+    </span>
+  );
+}
+
+/** How many things this role can read about a district. */
+function cluesOf(id: string, view: View): number {
+  const here = (x: { district: string }) => x.district === id;
+  const codes = [...(view.readings?.items ?? []), ...(view.logs?.items ?? [])].filter(here).flatMap((x) => x.codes);
+  return codes.length + [...(view.symptoms?.items ?? []), ...(view.attacks?.items ?? [])].filter(here).length;
+}
 
 function Needs({ id, view }: { id: string; view: View }) {
   const names = view.links?.items.filter((l) => l.district === id).map((l) => place(l.need)) ?? [];

@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { firstLook, load3D } from "./city/look";
 import type { Game } from "./game/game";
 import { myRole } from "./game/roles";
 import { Phase, Role } from "./gen/failcity/v1/game_pb";
@@ -15,6 +16,11 @@ export function App({ game }: { game: Game }) {
   const [sound] = useState(() => new Soundscape(game, localStorage));
   useEffect(() => sound.start(), [sound]);
   const { room, view, rulebook } = state;
+  const inside = room !== undefined;
+  // It is ready when the match begins. If it fails, the match tries again.
+  useEffect(() => {
+    if (inside && firstLook(localStorage) === "3d") load3D().catch(() => undefined);
+  }, [inside]);
   if (!room || !rulebook) {
     return <Home game={game} state={state} />;
   }

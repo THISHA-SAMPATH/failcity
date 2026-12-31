@@ -191,8 +191,8 @@ func (b *box) next() (m *pb.ServerMessage, final bool) {
 		u.Number = b.number
 		b.full, b.answers, b.calls = false, nil, nil
 		b.sentRoom = b.room
-		if u.View != nil {
-			b.sentView = b.view
+		if u.Full || u.View != nil {
+			b.sentView = b.view // even if there is none, or a rematch would be compared with the old match
 		}
 		return &pb.ServerMessage{Body: &pb.ServerMessage_Update{Update: u}}, false
 	}

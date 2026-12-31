@@ -249,3 +249,27 @@ func TestEveryReasonHasWords(t *testing.T) {
 		t.Errorf("checked %d reasons, want 34", found)
 	}
 }
+
+// What is the same as in the last match, such as its end, has to be sent again.
+func TestARematchBeginsWithAWholePicture(t *testing.T) {
+	t.Parallel()
+	inWorld(t, nil, func(w *world) {
+		p := w.person("Asha", link{}).create()
+		_ = p.must(pick(pb.Role_ROLE_FIXER))
+		_ = p.must(start())
+		for i := 0; p.phase() != pb.Phase_PHASE_OVER && i < 700; i++ {
+			time.Sleep(time.Second)
+		}
+		_ = p.must(&pb.ClientMessage{Body: &pb.ClientMessage_Rematch{Rematch: &pb.Rematch{}}})
+		time.Sleep(time.Second)
+		_ = p.must(start())
+		time.Sleep(time.Second)
+		want, _, _ := w.hub.Now(p.roomCode(), pb.Role_ROLE_FIXER)
+		p.get(func() {
+			if p.view.GetEndTick() == 0 || p.view.GetEndTick() != want.GetEndTick() || p.view.GetTools() == nil {
+				w.t.Errorf("the second match looks like %v", p.view)
+			}
+		})
+		p.leave()
+	})
+}

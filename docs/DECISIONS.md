@@ -90,7 +90,10 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 
 **Look and sound**
 - A match is played in the 3D city, or in a simple view with one button. A device without its own graphics chip, or one that needs more than 150 ms for a picture, starts or continues in the simple view until the player asks for 3D.
-- The 3D city of a match is told the state of each district and nothing else. A test plays all six roles and compares what it is told.
+- The 3D city of a match is told the states, the Breakers' own attacks, the Fixer's own results and the team's calls. It never gets a clue or which district needs which. A test plays all six roles and compares what it is told.
+- Only the Fixer sees the helicopter, because the server tells nobody else that a tool was used.
+- Slow road and Cut the cable show on the district's own street, which is the same for all. Which neighbour it is about stays in the Planner's words.
+- In a room a card goes to that district. The arrow keys choose among all districts, so they lead outside.
 - In 3D each building has a sign with its state and the number of clues. The clues stand beside the city, or open with a tap on a small screen, because signs with whole sentences would cover each other.
 - Repairs by hand are only for City Rescue. In a match they would slow the Fixer down and change who wins.
 - The simple view draws solid models from one fixed angle, on an ordinary canvas. It needs no library and is quick on a cheap phone.

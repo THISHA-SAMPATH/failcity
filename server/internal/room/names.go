@@ -6,20 +6,15 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-)
 
-// codeLetters leaves out 0, O, 1 and I, which people mix up when they read a
-// code aloud. There are 32, so a random byte picks one without bias.
-const (
-	codeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	codeLength  = 6
+	"failcity/server/internal/wire"
 )
 
 func newCode() string {
-	b := make([]byte, codeLength)
+	b := make([]byte, wire.CodeLength)
 	_, _ = rand.Read(b) // never fails: it stops the program instead
 	for i := range b {
-		b[i] = codeLetters[int(b[i])%len(codeLetters)]
+		b[i] = wire.CodeLetters[int(b[i])%len(wire.CodeLetters)]
 	}
 	return string(b)
 }

@@ -133,6 +133,7 @@ export class Game {
     this.#hangUp();
     const socket = this.#open();
     this.#socket = socket;
+    this.#number = 0n; // a server that has restarted counts from the start again
     socket.binaryType = "arraybuffer";
     this.#heardAt = Date.now();
     socket.onopen = () => {

@@ -132,6 +132,18 @@ test("a broken connection takes the seat back and sends what is still open", () 
   expect(last().sent.at(1)).toMatchObject({ id: 2n, body: { case: "start" } });
 });
 
+test("a server that counts from the start again is not taken for an old one", () => {
+  seated();
+  last().says({ case: "update", value: { number: 900n, full: true, room: { phase: Phase.PLAYING }, view: { tick: 900 } } });
+  last().onclose?.();
+  vi.advanceTimersByTime(1000);
+  last().onopen?.();
+  last().says({ case: "welcome", value: { code: "ABCDEF", token: "secret", lastId: 1n } });
+  // The first full picture was lost on the way.
+  last().says({ case: "update", value: { number: 2n, view: { tick: 895 } } });
+  expect(last().kinds()).toContain("needPicture");
+});
+
 test("silence counts as a broken connection", () => {
   seated();
   vi.advanceTimersByTime(8000);

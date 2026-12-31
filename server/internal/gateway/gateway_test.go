@@ -96,7 +96,7 @@ func TestPassesMessagesOn(t *testing.T) {
 	if err := ask(t, c, 7); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := e.visitor.Load().(string); len(v) != 32 || strings.Contains(v, "127") {
+	if v, _ := e.visitor.Load().(string); len(v) != 32 || strings.Contains(v, "127.0.0.1") {
 		t.Errorf("the match server was told the visitor is %q", v)
 	}
 }

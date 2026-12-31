@@ -6,16 +6,21 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"failcity/server/internal/bots"
 	"failcity/server/internal/health"
+	"failcity/server/internal/natslog"
 	"failcity/server/internal/room"
 	"failcity/server/internal/rules"
 )
+
+const natsPatience = 30 * time.Second // NATS may start at the same time
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -49,14 +54,46 @@ func run(ctx context.Context) error {
 		return err
 	}
 	addr := cmp.Or(os.Getenv("MATCH_ADDR"), "127.0.0.1:8081")
-	hub := room.NewHub(ctx, cfg, levels, room.NewMemoryLog(), results, room.DefaultLimits())
+	// The port comes first. A second server by mistake must not take the rooms
+	// from the one that is running.
+	port, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = port.Close() }()
+	log, done, err := openLog(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	hub := room.NewHub(ctx, cfg, levels, log, results, room.DefaultLimits())
+	if err := hub.Restore(); err != nil {
+		return err
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/", health.NewHandler())
 	mux.Handle("GET /play", hub)
 	slog.Info("match server starting", "addr", addr)
-	if err := health.Serve(ctx, addr, mux); err != nil {
+	if err := health.ServeOn(ctx, port, mux); err != nil {
 		return err
 	}
-	hub.Wait() // the players still have to be told
+	hub.Wait() // the rooms still have to be saved, or the players told
 	return nil
+}
+
+// openLog uses NATS if it is set. It never falls back to the memory by itself,
+// because then matches would be lost without anybody expecting it.
+func openLog(ctx context.Context) (room.Log, func(), error) {
+	url := os.Getenv("NATS_URL")
+	if url == "" {
+		slog.Warn("NATS_URL is not set, so matches are lost when this server stops")
+		return room.NewMemoryLog(), func() {}, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, natsPatience)
+	defer cancel()
+	l, err := natslog.Open(ctx, url)
+	if err != nil {
+		return nil, nil, err
+	}
+	return l, l.Close, nil
 }

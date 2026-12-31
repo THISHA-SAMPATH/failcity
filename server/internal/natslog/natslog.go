@@ -1,0 +1,201 @@
+// Package natslog keeps the rooms' logs in NATS JetStream, so that they
+// outlive the match server.
+package natslog
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+
+	"failcity/server/internal/room"
+)
+
+const (
+	streamName = "ROOMS"
+	prefix     = "rooms."
+	// wholeHeader holds the place of the newest snapshot before a record. A
+	// snapshot itself has none.
+	wholeHeader = "Failcity-Snapshot"
+
+	largestRecord = 512 << 10
+	largestLog    = 1 << 30
+	// No room is open for this long. It only clears up what was left behind.
+	longestStay = 24 * time.Hour
+
+	tryFor  = time.Second     // one attempt to reach the server
+	giveUp  = 5 * time.Second // all attempts for one record
+	tryWait = 50 * time.Millisecond
+)
+
+// Log is a room.Log in NATS. Each room has a subject of its own.
+type Log struct {
+	conn   *nats.Conn
+	js     jetstream.JetStream
+	stream jetstream.Stream
+}
+
+// Open connects and waits for the server until ctx ends.
+func Open(ctx context.Context, url string) (*Log, error) {
+	for {
+		l, err := open(ctx, url)
+		if err == nil {
+			return l, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("cannot open the log: %w", err)
+		case <-time.After(tryWait):
+		}
+	}
+}
+
+func open(ctx context.Context, url string) (*Log, error) {
+	conn, err := nats.Connect(url,
+		nats.Name("failcity match server"), nats.MaxReconnects(-1), nats.ReconnectWait(tryWait), nats.Timeout(tryFor),
+		// A record must not leave later, after we have given it up.
+		nats.ReconnectBufSize(-1),
+	)
+	if err != nil {
+		return nil, err
+	}
+	js, err := jetstream.New(conn)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	stream, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+		Name: streamName, Subjects: []string{prefix + "*"}, Storage: jetstream.FileStorage,
+		MaxAge: longestStay, MaxBytes: largestLog, MaxMsgSize: largestRecord,
+		// A full log must say so. Losing old records silently would lose matches.
+		Discard: jetstream.DiscardNew,
+	})
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return &Log{conn: conn, js: js, stream: stream}, nil
+}
+
+// Close ends the connection.
+func (l *Log) Close() { l.conn.Close() }
+
+// Lasts is true: the log is still there after this process.
+func (l *Log) Lasts() bool { return true }
+
+// Append adds a record. If no answer comes it asks again, and the record still
+// counts once.
+func (l *Log) Append(code string, at room.Place, data []byte, whole bool) (room.Place, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), giveUp)
+	defer cancel()
+	m := nats.NewMsg(prefix + code)
+	m.Data = data
+	if !whole {
+		m.Header.Set(wholeHeader, strconv.FormatUint(at.Whole, 10))
+	}
+	id := rand.Text()
+	for {
+		seq, err := l.try(ctx, m, id, at.Last)
+		if err == nil {
+			at.Last = seq
+			if whole {
+				at.Whole = seq
+			}
+			return at, nil
+		}
+		var refused *jetstream.APIError
+		if errors.Is(err, room.ErrTaken) || (errors.As(err, &refused) && refused.Code < 500) {
+			return at, err
+		}
+		select {
+		case <-ctx.Done():
+			return at, err
+		case <-time.After(tryWait):
+		}
+	}
+}
+
+func (l *Log) try(ctx context.Context, m *nats.Msg, id string, after uint64) (uint64, error) {
+	ctx, cancel := context.WithTimeout(ctx, tryFor)
+	defer cancel()
+	ack, err := l.js.PublishMsg(ctx, m, jetstream.WithMsgID(id), jetstream.WithExpectLastSequencePerSubject(after))
+	if err == nil {
+		return ack.Sequence, nil
+	}
+	var refused *jetstream.APIError
+	if !errors.As(err, &refused) || (refused.ErrorCode != jetstream.JSErrCodeStreamWrongLastSequence &&
+		refused.ErrorCode != jetstream.JSErrCodeStreamWrongLastSequenceConstant) {
+		return 0, err
+	}
+	// Somebody wrote before us. That may have been this very record, whose
+	// answer was lost: NATS looks at the place first and at the id second.
+	last, err := l.stream.GetLastMsgForSubject(ctx, m.Subject)
+	switch {
+	case errors.Is(err, jetstream.ErrMsgNotFound):
+		return 0, room.ErrTaken
+	case err != nil:
+		return 0, err
+	case last.Header.Get(jetstream.MsgIDHeader) == id:
+		return last.Sequence, nil
+	}
+	return 0, room.ErrTaken
+}
+
+// Read returns the newest snapshot and all that came after it.
+func (l *Log) Read(code string) ([][]byte, room.Place, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), giveUp)
+	defer cancel()
+	subject := prefix + code
+	last, err := l.stream.GetLastMsgForSubject(ctx, subject)
+	if err != nil {
+		return nil, room.Place{}, err
+	}
+	at := room.Place{Last: last.Sequence, Whole: last.Sequence}
+	if h := last.Header.Get(wholeHeader); h != "" {
+		if at.Whole, err = strconv.ParseUint(h, 10, 64); err != nil {
+			return nil, room.Place{}, err
+		}
+	}
+	var out [][]byte
+	for seq := at.Whole; seq <= at.Last; seq++ {
+		m, err := l.stream.GetMsg(ctx, seq, jetstream.WithGetMsgSubject(subject))
+		if err != nil {
+			return nil, room.Place{}, err
+		}
+		out = append(out, m.Data)
+		seq = m.Sequence // the other rooms' records in between are skipped
+	}
+	return out, at, nil
+}
+
+// Rooms lists the rooms that have a record.
+func (l *Log) Rooms() ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), giveUp)
+	defer cancel()
+	info, err := l.stream.Info(ctx, jetstream.WithSubjectFilter(prefix+"*"))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(info.State.Subjects))
+	for s := range info.State.Subjects {
+		out = append(out, strings.TrimPrefix(s, prefix))
+	}
+	return out, nil
+}
+
+// Drop forgets a room. If that fails, the room comes back empty once more
+// after a restart and is dropped then.
+func (l *Log) Drop(code string) {
+	ctx, cancel := context.WithTimeout(context.Background(), tryFor)
+	defer cancel()
+	if err := l.stream.Purge(ctx, jetstream.WithPurgeSubject(prefix+code)); err != nil {
+		slog.Error("cannot clear a room's log", "err", err)
+	}
+}

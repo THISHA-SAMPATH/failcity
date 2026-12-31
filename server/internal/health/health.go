@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"time"
 )
@@ -24,8 +25,16 @@ func NewHandler() http.Handler {
 
 // Serve runs h on addr until ctx is cancelled.
 func Serve(ctx context.Context, addr string, h http.Handler) error {
+	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	return ServeOn(ctx, l, h)
+}
+
+// ServeOn is Serve for a port that is open already.
+func ServeOn(ctx context.Context, l net.Listener, h http.Handler) error {
 	srv := &http.Server{
-		Addr:    addr,
 		Handler: h,
 		// Without limits, a client that sends slowly can hold connections open.
 		ReadHeaderTimeout: 5 * time.Second,
@@ -35,7 +44,7 @@ func Serve(ctx context.Context, addr string, h http.Handler) error {
 	}
 
 	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
+	go func() { failed <- srv.Serve(l) }()
 
 	select {
 	case err := <-failed:

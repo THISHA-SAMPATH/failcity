@@ -52,7 +52,18 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 - `github.com/coder/websocket` replaces writing the WebSocket protocol by hand. Go has none of its own.
 - One goroutine owns each room. A match that falls more than 2 s behind goes on from where it was, because nobody could act meanwhile.
 - People's commands and quick calls, and what the bots do, are saved before anyone sees them. What bots say is not saved.
-- **The match log is in memory for now. If the match server stops, its matches are lost.** Permanent storage comes with the event log.
+
+**When a match server stops**
+- Each room has one log in NATS JetStream, and all its matches are in it. Two logs could disagree after a crash. The log holds snapshots and the ticks after them.
+- A room is saved after every change in the lobby, at the start and the end of a match, and every 10 seconds. A tick is saved if something happened, and at least once a second. So the clock may go back by one second at most.
+- Every write names the last record that it knows. A server that was overtaken is refused and lets go of the room.
+- The log holds the id of each request. A player who got no answer asks again, and it still counts once.
+- The match server reads all rooms before it lets anybody in. Otherwise a returning player would be told that the room is gone.
+- A room comes back only if its ticks play back to the same events and the cards are the same. If not, that room is lost and the others are not.
+- Bots start afresh after a restart, and what they were about to say is lost. A person's call is not.
+- Without `NATS_URL` the log is in memory and matches are lost. The server says so when it starts. If NATS is set but cannot be reached, it does not start.
+- NATS confirms a record before it is surely on the disk, which it makes sure of every 2 minutes. So the log survives NATS being killed, but up to 2 minutes may be lost if the computer loses power.
+- `github.com/nats-io/nats.go` replaces writing the NATS protocol by hand. `play.sh` builds the NATS server itself, so that nobody needs Docker to play.
 
 **Seats**
 - A bot plays from the moment a player drops. The player can return for 60 s. After that the bot keeps the seat to the end.

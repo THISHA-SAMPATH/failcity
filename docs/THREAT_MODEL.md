@@ -26,9 +26,11 @@
 - **Guessing or flooding:** see the limits in `DECISIONS.md`.
 - **Other websites:** the gateway refuses pages from origins that are not listed.
 - **Injected scripts:** the website may run only its own files, and names are shown as text.
+- **Reading the log:** it holds nicknames, cards and seeds, so only the match server reaches NATS, on the same computer. Seat tokens are stored as a hash. A room is deleted when it closes, and anything left behind after a day.
 - **Privacy:** the match server gets a keyed hash instead of the address. Neither addresses nor nicknames are logged.
 
 ## Accepted risks
 
+- NATS has no password yet, because it listens on 127.0.0.1 only. It needs one before it goes online.
 - Teammates or opponents can share what they see outside the game.
 - Behind a proxy every player would seem to have the proxy's address. The gateway must read the proxy's header before it goes online.

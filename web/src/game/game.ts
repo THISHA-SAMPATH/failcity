@@ -50,6 +50,8 @@ const second = 1000;
 /** The server says something every second, so this long a silence is a break. */
 const silence = 5 * second;
 const askAgain = 2 * second;
+/** This often we try to get back once a second, while another server may take over. */
+const quickTries = 10;
 const keptCalls = 10;
 const start: GameState = { link: "off", code: "", calls: [], questions: false };
 
@@ -168,7 +170,7 @@ export class Game {
   #lost() {
     this.#hangUp();
     this.#set({ link: this.#state.room ? "lost" : "joining" });
-    const wait = Math.min(second / 2 * 2 ** this.#tries, 4 * second);
+    const wait = this.#tries === 0 ? second / 2 : this.#tries < quickTries ? second : 4 * second;
     this.#tries++;
     this.#retry = setTimeout(() => {
       this.#connect();

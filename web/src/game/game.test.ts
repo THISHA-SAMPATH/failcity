@@ -144,6 +144,22 @@ test("a server that counts from the start again is not taken for an old one", ()
   expect(last().kinds()).toContain("needPicture");
 });
 
+test("it tries once a second at first, and then less often", () => {
+  seated();
+  const at: number[] = [];
+  const began = Date.now();
+  last().onclose?.();
+  for (let n = 1; Date.now() - began < 30_000; vi.advanceTimersByTime(100)) {
+    if (sockets.length > n) {
+      n++;
+      at.push(Date.now() - began);
+      last().onclose?.();
+    }
+  }
+  expect(at.slice(0, 4)).toEqual([500, 1500, 2500, 3500]);
+  expect(at.length).toBeLessThan(18);
+});
+
 test("silence counts as a broken connection", () => {
   seated();
   vi.advanceTimersByTime(8000);

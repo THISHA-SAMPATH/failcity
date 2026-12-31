@@ -73,6 +73,15 @@ Numbers and codes are in `rules/cards.yaml`. Words are in `locales/en.json`.
 - NATS confirms a record before it is surely on the disk, which it makes sure of every 2 minutes. So the log survives NATS being killed, but up to 2 minutes may be lost if the computer loses power.
 - `github.com/nats-io/nats.go` replaces writing the NATS protocol by hand. `play.sh` builds the NATS server itself, so that nobody needs Docker to play.
 
+**The Storm**
+- The host can choose that the game kills the server that runs the match, 80 to 40 seconds before the end. It is off at first, and it works in a simulated city too. The city stays "Simulated city", because only the server's failure is real.
+- The server kills itself with SIGKILL. A proper stop would hand the match over by itself and show nothing.
+- It strikes only if another server gave a sign within the last second. If none is ready, it waits until 20 seconds before the end and then leaves the match alone.
+- The match is marked in the log before the server dies. Otherwise the next server would strike again.
+- Before it dies, a server claims a turn in NATS for 10 seconds. Otherwise two servers could each count on the other and both be gone.
+- The time shown runs from the strike until the match clock goes on, so waiting for the players is a part of it. Two servers measure it together, so on two computers their clocks have to agree.
+- `STORM=on` allows it on a server, and `play.sh` sets it. Without it, no host is offered the choice.
+
 **Seats**
 - A bot plays from the moment a player drops. The player can return for 60 s. After that the bot keeps the seat to the end.
 - Nobody can join a running match, or a player could leave and come back on the other team.

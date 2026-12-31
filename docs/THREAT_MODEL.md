@@ -32,6 +32,7 @@
 
 ## Accepted risks
 
+- Any host can let the Storm kill a server once in each match. That interrupts every match on that server for about 3 seconds. So `STORM` stays off online until we decide who may choose it.
 - NATS has no password yet, because it listens on 127.0.0.1 only. It needs one before it goes online.
 - Teammates or opponents can share what they see outside the game.
 - Behind a proxy every player would seem to have the proxy's address. The gateway must read the proxy's header before it goes online.

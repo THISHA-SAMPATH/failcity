@@ -3,6 +3,7 @@ import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/p
 import { test as base, type Page, type WebSocketRoute } from "@playwright/test";
 
 import {
+  type CallKind,
   ClientMessageSchema,
   Phase,
   Role,
@@ -96,7 +97,9 @@ export class Stage {
             seats: [1, 2, 3, 4, 5, 6].map((r: Role) => ({ role: r, nickname: r === role ? "Asha" : "", bot: r !== role })),
             ...room,
           });
-        } else if (m.body.case !== "stillHere") {
+        } else if (m.body.case === "stillHere") {
+          this.#say({ case: "pulse", value: { number: this.#number } }); // or the page takes the silence for a break
+        } else {
           this.sent.push(m);
         }
       });
@@ -112,6 +115,11 @@ export class Stage {
     const full = this.#number === 1n;
     const all = full ? { tick: 2100, endTick: 6000, people: 7420, energy: 3, outcome: "undecided", districts: city(trouble), ...view } : view;
     this.#say({ case: "update", value: { number: this.#number, full, view: all as View, ...(room && { room }) } });
+  }
+
+  hear(tick: number, from: Role, kind: CallKind, district: string) {
+    this.#number++;
+    this.#say({ case: "update", value: { number: this.#number, calls: [{ tick, from, kind, district }] } });
   }
 
   answer(id: bigint, reason = "") {

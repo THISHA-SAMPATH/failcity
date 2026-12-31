@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { Role, State } from "../src/gen/failcity/v1/game_pb";
+import { CallKind, Role, State } from "../src/gen/failcity/v1/game_pb";
 import { audit, city, districts, expect, test, views } from "./stage";
 
 const sign = (page: Page, name: string) => page.locator("button.sign", { hasText: name });
@@ -100,6 +100,100 @@ test("a building goes dark, and the view can be changed on the way", async ({ pa
   await page.getByRole("button", { name: "City in 3D" }).click();
   await ready(page);
   await expect(sign(page, "Hospital")).toContainText("Down");
+});
+
+test("attacks and calls change the picture", async ({ page, stage }) => {
+  await stage.open(Role.TIMER, { hand: { items: [{ id: "echo", cost: 3 }] }, attacks: { items: [] }, keeperEnergy: 2, districts: city() });
+  await ready(page);
+  await page.waitForTimeout(500);
+  const picture = () => page.locator(".world canvas").screenshot();
+  const quiet = await picture();
+  stage.hear(2100, Role.PLANNER, CallKind.STRIKE, "power");
+  stage.show({ tick: 2101 });
+  await expect(page.locator(".feed")).toContainText("Strike Power");
+  await page.waitForTimeout(400);
+  const called = await picture();
+  expect(called.equals(quiet)).toBe(false);
+  stage.show({ tick: 2160 });
+  await expect.poll(async () => (await picture()).equals(quiet)).toBe(true); // the light is gone again
+  stage.show({ tick: 2161, attacks: { items: [{ id: "slow-road", district: "metro" }] } });
+  await expect.poll(async () => (await picture()).equals(quiet)).toBe(false);
+});
+
+test("a player looks inside and plays a card there", async ({ page, stage, viewport }) => {
+  await stage.open(Role.FIXER, views["fixer"]?.view ?? {});
+  await ready(page);
+  if ((viewport?.width ?? 0) < 1024) await sign(page, "Water").click();
+  await page.getByRole("button", { name: "Look inside Water" }).click();
+  await expect(page.getByRole("button", { name: "Go outside" })).toBeInViewport({ ratio: 0.95 });
+  await expect(sign(page, "Hospital")).toBeHidden();
+  await expect(page.locator(".here")).toHaveText(/Water\s+Down/);
+  expect(await audit(page)).toEqual([]);
+  await page.getByRole("button", { name: /Queue limit/ }).click();
+  const world = await page.locator(".world").boundingBox();
+  if (!world) throw new Error("not there");
+  await page.mouse.click(world.x + world.width / 2, world.y + world.height / 2);
+  await expect.poll(() => stage.sent.at(-1)?.body).toMatchObject({ case: "act", value: { item: "queue-limit", district: "water" } });
+  await page.getByRole("button", { name: "Go outside" }).click();
+  await ready(page);
+  // The keys lead outside too.
+  if ((viewport?.width ?? 0) < 1024) await sign(page, "Metro").click();
+  await page.getByRole("button", { name: "Look inside Metro" }).click();
+  await expect(sign(page, "Hospital")).toBeHidden();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("button.sign:focus")).toHaveCount(1);
+});
+
+test("rooms and keys work while the camera still moves", async ({ page, stage, viewport }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await stage.open(Role.FIXER, views["fixer"]?.view ?? {});
+  await ready(page);
+  const wide = (viewport?.width ?? 0) >= 1024;
+  const go = async (name: string) => {
+    if (!wide) await sign(page, name).click();
+    await page.getByRole("button", { name: `Look inside ${name}` }).click();
+  };
+  const settled = () => expect(page.locator(".world")).not.toHaveClass(/walking/, { timeout: 15_000 });
+  await go("Water");
+  if (wide) {
+    // From one room straight into the next, on the way in and later.
+    await go("Metro");
+    await settled();
+    await go("Hospital");
+  }
+  await settled();
+  await expect(page.locator(".here")).toContainText(wide ? "Hospital" : "Water");
+  // A card that is let go beside the city is not played.
+  const tool = await page.getByRole("button", { name: /Queue limit/ }).boundingBox();
+  const feed = await page.locator(".feed").boundingBox();
+  if (!tool || !feed) throw new Error("not there");
+  await page.mouse.move(tool.x + 10, tool.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(feed.x + 20, feed.y + 5, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("button.sign:focus")).toHaveCount(1);
+  expect(stage.sent).toEqual([]);
+  // Out again before the room is there.
+  await go("Exchange");
+  await page.getByRole("button", { name: "Go outside" }).click();
+  await settled();
+  await ready(page);
+});
+
+test("the keys lead out of a room on a slow device", async ({ page, stage, viewport }) => {
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = (f) => window.setTimeout(() => { f(performance.now()); }, 400);
+    window.cancelAnimationFrame = (id) => { window.clearTimeout(id); };
+  });
+  await stage.open(Role.FIXER, views["fixer"]?.view ?? {});
+  await ready(page);
+  if ((viewport?.width ?? 0) < 1024) await sign(page, "Water").click();
+  await page.getByRole("button", { name: "Look inside Water" }).click();
+  await expect(sign(page, "Hospital")).toBeHidden();
+  await page.waitForTimeout(1000);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("button.sign:focus")).toHaveCount(1);
 });
 
 test("a real match can be played in 3D", async ({ page }) => {

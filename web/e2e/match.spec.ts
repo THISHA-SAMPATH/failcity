@@ -161,6 +161,26 @@ test("the drawing never catches a tap", async ({ page, stage }) => {
   await expect(page.getByRole("status")).toHaveText("Renew badge on Water: done.");
 });
 
+test("a full city leaves the top in one line", async ({ page, stage }) => {
+  await stage.open(Role.FIXER, { people: 10_000, endTick: 8100 }); // 10:00 left
+  await drawn(page);
+  const middle = (at: string) => page.locator(at).evaluate((e) => { const r = e.getBoundingClientRect(); return r.y + r.height / 2; });
+  expect(Math.abs((await middle(".look")) - (await middle(".people")))).toBeLessThan(8);
+});
+
+test("a card can be dragged quickly", async ({ page, stage }) => {
+  await stage.open(Role.FIXER, views["fixer"]?.view ?? {});
+  await drawn(page);
+  const [tool, over] = [await page.getByRole("button", { name: /Queue limit/ }).boundingBox(), await district(page, "Metro").boundingBox()];
+  if (!tool || !over) throw new Error("not there");
+  await page.mouse.move(tool.x + 10, tool.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(over.x + over.width / 2, over.y + over.height / 2, { steps: 2 });
+  await page.mouse.up();
+  await expect.poll(() => stage.sent.length).toBe(1);
+  expect(stage.sent[0]?.body).toMatchObject({ case: "act", value: { item: "queue-limit", district: "metro" } });
+});
+
 test("it draws only while something changes", async ({ page, stage }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { frames: number };

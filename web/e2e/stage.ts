@@ -140,7 +140,16 @@ export async function audit(page: Page) {
 }
 
 /** Every test fails on an error in the page, a blocked script included. */
-export const test = base.extend<{ stage: Stage; errors: string[] }>({
+export const test = base.extend<{ stage: Stage; errors: string[]; look: "simple" | "3d"; chosen: undefined }>({
+  // Which of the two views of a match a test looks at.
+  look: ["simple", { option: true }],
+  chosen: [
+    async ({ page, look }, run) => {
+      await page.addInitScript((x) => { if (!localStorage.getItem("failcity.look")) localStorage.setItem("failcity.look", x); }, look);
+      await run(undefined);
+    },
+    { auto: true },
+  ],
   errors: [
     async ({ page }, run) => {
       const errors: string[] = [];

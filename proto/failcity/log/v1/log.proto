@@ -67,6 +67,9 @@ message Snapshot {
   repeated Player players = 4;
   // Empty in the lobby.
   Match match = 5;
+  // The server that runs the room. The number rises with every new owner.
+  string owner = 6;
+  uint64 number = 7;
 }
 
 message Player {
@@ -78,6 +81,8 @@ message Player {
   repeated failcity.v1.Answer answers = 5;
   repeated failcity.v1.HeardCall calls = 6;
   About about = 7;
+  // Not connected when this was written, so nobody has to wait for them.
+  bool away = 8;
 }
 
 // About is the match that a player may still judge.

@@ -462,7 +462,10 @@ type Snapshot struct {
 	BotLevel string                 `protobuf:"bytes,3,opt,name=bot_level,json=botLevel,proto3" json:"bot_level,omitempty"`
 	Players  []*Player              `protobuf:"bytes,4,rep,name=players,proto3" json:"players,omitempty"`
 	// Empty in the lobby.
-	Match         *Match `protobuf:"bytes,5,opt,name=match,proto3" json:"match,omitempty"`
+	Match *Match `protobuf:"bytes,5,opt,name=match,proto3" json:"match,omitempty"`
+	// The server that runs the room. The number rises with every new owner.
+	Owner         string `protobuf:"bytes,6,opt,name=owner,proto3" json:"owner,omitempty"`
+	Number        uint64 `protobuf:"varint,7,opt,name=number,proto3" json:"number,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -532,16 +535,32 @@ func (x *Snapshot) GetMatch() *Match {
 	return nil
 }
 
+func (x *Snapshot) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+func (x *Snapshot) GetNumber() uint64 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
 type Player struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Nickname string                 `protobuf:"bytes,1,opt,name=nickname,proto3" json:"nickname,omitempty"`
 	// The token itself is only in the player's browser.
-	TokenHash     []byte                  `protobuf:"bytes,2,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
-	Role          failcityv1.Role         `protobuf:"varint,3,opt,name=role,proto3,enum=failcity.v1.Role" json:"role,omitempty"`
-	HighestId     uint64                  `protobuf:"varint,4,opt,name=highest_id,json=highestId,proto3" json:"highest_id,omitempty"`
-	Answers       []*failcityv1.Answer    `protobuf:"bytes,5,rep,name=answers,proto3" json:"answers,omitempty"`
-	Calls         []*failcityv1.HeardCall `protobuf:"bytes,6,rep,name=calls,proto3" json:"calls,omitempty"`
-	About         *About                  `protobuf:"bytes,7,opt,name=about,proto3" json:"about,omitempty"`
+	TokenHash []byte                  `protobuf:"bytes,2,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
+	Role      failcityv1.Role         `protobuf:"varint,3,opt,name=role,proto3,enum=failcity.v1.Role" json:"role,omitempty"`
+	HighestId uint64                  `protobuf:"varint,4,opt,name=highest_id,json=highestId,proto3" json:"highest_id,omitempty"`
+	Answers   []*failcityv1.Answer    `protobuf:"bytes,5,rep,name=answers,proto3" json:"answers,omitempty"`
+	Calls     []*failcityv1.HeardCall `protobuf:"bytes,6,rep,name=calls,proto3" json:"calls,omitempty"`
+	About     *About                  `protobuf:"bytes,7,opt,name=about,proto3" json:"about,omitempty"`
+	// Not connected when this was written, so nobody has to wait for them.
+	Away          bool `protobuf:"varint,8,opt,name=away,proto3" json:"away,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -623,6 +642,13 @@ func (x *Player) GetAbout() *About {
 		return x.About
 	}
 	return nil
+}
+
+func (x *Player) GetAway() bool {
+	if x != nil {
+		return x.Away
+	}
+	return false
 }
 
 // About is the match that a player may still judge.
@@ -1023,13 +1049,15 @@ const file_failcity_log_v1_log_proto_rawDesc = "" +
 	"\x06reason\x18\b \x01(\tR\x06reason\x12\x16\n" +
 	"\x06result\x18\t \x01(\tR\x06result\x12\x18\n" +
 	"\aoutcome\x18\n" +
-	" \x01(\tR\aoutcome\"\xce\x01\n" +
+	" \x01(\tR\aoutcome\"\xfc\x01\n" +
 	"\bSnapshot\x12(\n" +
 	"\x05phase\x18\x01 \x01(\x0e2\x12.failcity.v1.PhaseR\x05phase\x12\x1a\n" +
 	"\bbeginner\x18\x02 \x01(\bR\bbeginner\x12\x1b\n" +
 	"\tbot_level\x18\x03 \x01(\tR\bbotLevel\x121\n" +
 	"\aplayers\x18\x04 \x03(\v2\x17.failcity.log.v1.PlayerR\aplayers\x12,\n" +
-	"\x05match\x18\x05 \x01(\v2\x16.failcity.log.v1.MatchR\x05match\"\x94\x02\n" +
+	"\x05match\x18\x05 \x01(\v2\x16.failcity.log.v1.MatchR\x05match\x12\x14\n" +
+	"\x05owner\x18\x06 \x01(\tR\x05owner\x12\x16\n" +
+	"\x06number\x18\a \x01(\x04R\x06number\"\xa8\x02\n" +
 	"\x06Player\x12\x1a\n" +
 	"\bnickname\x18\x01 \x01(\tR\bnickname\x12\x1d\n" +
 	"\n" +
@@ -1039,7 +1067,8 @@ const file_failcity_log_v1_log_proto_rawDesc = "" +
 	"highest_id\x18\x04 \x01(\x04R\thighestId\x12-\n" +
 	"\aanswers\x18\x05 \x03(\v2\x13.failcity.v1.AnswerR\aanswers\x12,\n" +
 	"\x05calls\x18\x06 \x03(\v2\x16.failcity.v1.HeardCallR\x05calls\x12,\n" +
-	"\x05about\x18\a \x01(\v2\x16.failcity.log.v1.AboutR\x05about\"V\n" +
+	"\x05about\x18\a \x01(\v2\x16.failcity.log.v1.AboutR\x05about\x12\x12\n" +
+	"\x04away\x18\b \x01(\bR\x04away\"V\n" +
 	"\x05About\x12\x14\n" +
 	"\x05match\x18\x01 \x01(\tR\x05match\x12%\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x11.failcity.v1.RoleR\x04role\x12\x10\n" +

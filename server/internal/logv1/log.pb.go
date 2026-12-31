@@ -464,10 +464,14 @@ type Snapshot struct {
 	// Empty in the lobby.
 	Match *Match `protobuf:"bytes,5,opt,name=match,proto3" json:"match,omitempty"`
 	// The server that runs the room. The number rises with every new owner.
-	Owner         string `protobuf:"bytes,6,opt,name=owner,proto3" json:"owner,omitempty"`
-	Number        uint64 `protobuf:"varint,7,opt,name=number,proto3" json:"number,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Owner  string `protobuf:"bytes,6,opt,name=owner,proto3" json:"owner,omitempty"`
+	Number uint64 `protobuf:"varint,7,opt,name=number,proto3" json:"number,omitempty"`
+	Storm  bool   `protobuf:"varint,8,opt,name=storm,proto3" json:"storm,omitempty"`
+	// Written before the server is killed, or the next one would strike again.
+	StormReport    *failcityv1.StormReport `protobuf:"bytes,9,opt,name=storm_report,json=stormReport,proto3" json:"storm_report,omitempty"`
+	StruckAtUnixMs int64                   `protobuf:"varint,10,opt,name=struck_at_unix_ms,json=struckAtUnixMs,proto3" json:"struck_at_unix_ms,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Snapshot) Reset() {
@@ -545,6 +549,27 @@ func (x *Snapshot) GetOwner() string {
 func (x *Snapshot) GetNumber() uint64 {
 	if x != nil {
 		return x.Number
+	}
+	return 0
+}
+
+func (x *Snapshot) GetStorm() bool {
+	if x != nil {
+		return x.Storm
+	}
+	return false
+}
+
+func (x *Snapshot) GetStormReport() *failcityv1.StormReport {
+	if x != nil {
+		return x.StormReport
+	}
+	return nil
+}
+
+func (x *Snapshot) GetStruckAtUnixMs() int64 {
+	if x != nil {
+		return x.StruckAtUnixMs
 	}
 	return 0
 }
@@ -1049,7 +1074,7 @@ const file_failcity_log_v1_log_proto_rawDesc = "" +
 	"\x06reason\x18\b \x01(\tR\x06reason\x12\x16\n" +
 	"\x06result\x18\t \x01(\tR\x06result\x12\x18\n" +
 	"\aoutcome\x18\n" +
-	" \x01(\tR\aoutcome\"\xfc\x01\n" +
+	" \x01(\tR\aoutcome\"\xfa\x02\n" +
 	"\bSnapshot\x12(\n" +
 	"\x05phase\x18\x01 \x01(\x0e2\x12.failcity.v1.PhaseR\x05phase\x12\x1a\n" +
 	"\bbeginner\x18\x02 \x01(\bR\bbeginner\x12\x1b\n" +
@@ -1057,7 +1082,11 @@ const file_failcity_log_v1_log_proto_rawDesc = "" +
 	"\aplayers\x18\x04 \x03(\v2\x17.failcity.log.v1.PlayerR\aplayers\x12,\n" +
 	"\x05match\x18\x05 \x01(\v2\x16.failcity.log.v1.MatchR\x05match\x12\x14\n" +
 	"\x05owner\x18\x06 \x01(\tR\x05owner\x12\x16\n" +
-	"\x06number\x18\a \x01(\x04R\x06number\"\xa8\x02\n" +
+	"\x06number\x18\a \x01(\x04R\x06number\x12\x14\n" +
+	"\x05storm\x18\b \x01(\bR\x05storm\x12;\n" +
+	"\fstorm_report\x18\t \x01(\v2\x18.failcity.v1.StormReportR\vstormReport\x12)\n" +
+	"\x11struck_at_unix_ms\x18\n" +
+	" \x01(\x03R\x0estruckAtUnixMs\"\xa8\x02\n" +
 	"\x06Player\x12\x1a\n" +
 	"\bnickname\x18\x01 \x01(\tR\bnickname\x12\x1d\n" +
 	"\n" +
@@ -1111,22 +1140,23 @@ func file_failcity_log_v1_log_proto_rawDescGZIP() []byte {
 
 var file_failcity_log_v1_log_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_failcity_log_v1_log_proto_goTypes = []any{
-	(*Record)(nil),               // 0: failcity.log.v1.Record
-	(*Step)(nil),                 // 1: failcity.log.v1.Step
-	(*Command)(nil),              // 2: failcity.log.v1.Command
-	(*Call)(nil),                 // 3: failcity.log.v1.Call
-	(*Event)(nil),                // 4: failcity.log.v1.Event
-	(*Snapshot)(nil),             // 5: failcity.log.v1.Snapshot
-	(*Player)(nil),               // 6: failcity.log.v1.Player
-	(*About)(nil),                // 7: failcity.log.v1.About
-	(*Match)(nil),                // 8: failcity.log.v1.Match
-	(*Mail)(nil),                 // 9: failcity.log.v1.Mail
-	(*Tally)(nil),                // 10: failcity.log.v1.Tally
-	(*OpenFault)(nil),            // 11: failcity.log.v1.OpenFault
-	(failcityv1.Role)(0),         // 12: failcity.v1.Role
-	(failcityv1.Phase)(0),        // 13: failcity.v1.Phase
-	(*failcityv1.Answer)(nil),    // 14: failcity.v1.Answer
-	(*failcityv1.HeardCall)(nil), // 15: failcity.v1.HeardCall
+	(*Record)(nil),                 // 0: failcity.log.v1.Record
+	(*Step)(nil),                   // 1: failcity.log.v1.Step
+	(*Command)(nil),                // 2: failcity.log.v1.Command
+	(*Call)(nil),                   // 3: failcity.log.v1.Call
+	(*Event)(nil),                  // 4: failcity.log.v1.Event
+	(*Snapshot)(nil),               // 5: failcity.log.v1.Snapshot
+	(*Player)(nil),                 // 6: failcity.log.v1.Player
+	(*About)(nil),                  // 7: failcity.log.v1.About
+	(*Match)(nil),                  // 8: failcity.log.v1.Match
+	(*Mail)(nil),                   // 9: failcity.log.v1.Mail
+	(*Tally)(nil),                  // 10: failcity.log.v1.Tally
+	(*OpenFault)(nil),              // 11: failcity.log.v1.OpenFault
+	(failcityv1.Role)(0),           // 12: failcity.v1.Role
+	(failcityv1.Phase)(0),          // 13: failcity.v1.Phase
+	(*failcityv1.StormReport)(nil), // 14: failcity.v1.StormReport
+	(*failcityv1.Answer)(nil),      // 15: failcity.v1.Answer
+	(*failcityv1.HeardCall)(nil),   // 16: failcity.v1.HeardCall
 }
 var file_failcity_log_v1_log_proto_depIdxs = []int32{
 	5,  // 0: failcity.log.v1.Record.snapshot:type_name -> failcity.log.v1.Snapshot
@@ -1140,21 +1170,22 @@ var file_failcity_log_v1_log_proto_depIdxs = []int32{
 	13, // 8: failcity.log.v1.Snapshot.phase:type_name -> failcity.v1.Phase
 	6,  // 9: failcity.log.v1.Snapshot.players:type_name -> failcity.log.v1.Player
 	8,  // 10: failcity.log.v1.Snapshot.match:type_name -> failcity.log.v1.Match
-	12, // 11: failcity.log.v1.Player.role:type_name -> failcity.v1.Role
-	14, // 12: failcity.log.v1.Player.answers:type_name -> failcity.v1.Answer
-	15, // 13: failcity.log.v1.Player.calls:type_name -> failcity.v1.HeardCall
-	7,  // 14: failcity.log.v1.Player.about:type_name -> failcity.log.v1.About
-	12, // 15: failcity.log.v1.About.role:type_name -> failcity.v1.Role
-	9,  // 16: failcity.log.v1.Match.mail:type_name -> failcity.log.v1.Mail
-	10, // 17: failcity.log.v1.Match.tally:type_name -> failcity.log.v1.Tally
-	12, // 18: failcity.log.v1.Mail.to:type_name -> failcity.v1.Role
-	3,  // 19: failcity.log.v1.Mail.call:type_name -> failcity.log.v1.Call
-	11, // 20: failcity.log.v1.Tally.open:type_name -> failcity.log.v1.OpenFault
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	14, // 11: failcity.log.v1.Snapshot.storm_report:type_name -> failcity.v1.StormReport
+	12, // 12: failcity.log.v1.Player.role:type_name -> failcity.v1.Role
+	15, // 13: failcity.log.v1.Player.answers:type_name -> failcity.v1.Answer
+	16, // 14: failcity.log.v1.Player.calls:type_name -> failcity.v1.HeardCall
+	7,  // 15: failcity.log.v1.Player.about:type_name -> failcity.log.v1.About
+	12, // 16: failcity.log.v1.About.role:type_name -> failcity.v1.Role
+	9,  // 17: failcity.log.v1.Match.mail:type_name -> failcity.log.v1.Mail
+	10, // 18: failcity.log.v1.Match.tally:type_name -> failcity.log.v1.Tally
+	12, // 19: failcity.log.v1.Mail.to:type_name -> failcity.v1.Role
+	3,  // 20: failcity.log.v1.Mail.call:type_name -> failcity.log.v1.Call
+	11, // 21: failcity.log.v1.Tally.open:type_name -> failcity.log.v1.OpenFault
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_failcity_log_v1_log_proto_init() }

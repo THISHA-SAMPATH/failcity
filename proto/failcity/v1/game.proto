@@ -53,6 +53,7 @@ message PickSeat {
 message Settings {
   bool beginner = 1;
   string bot_level = 2;
+  bool storm = 3;
 }
 
 message Start {}
@@ -163,6 +164,19 @@ message Room {
   string host = 7;
   // The receiver's own nickname.
   string you = 8;
+  // The host wants the Storm, in which the game kills its own match server.
+  bool storm = 9;
+  // This server can do it at all.
+  bool can_storm = 10;
+  // Set once the Storm has struck.
+  StormReport storm_report = 11;
+}
+
+message StormReport {
+  // Another server has taken over and the match goes on.
+  bool over = 1;
+  // How long the match stood still. Zero if nobody could measure it.
+  uint32 milliseconds = 2;
 }
 
 message Seat {

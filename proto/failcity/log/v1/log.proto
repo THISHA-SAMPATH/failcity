@@ -70,6 +70,10 @@ message Snapshot {
   // The server that runs the room. The number rises with every new owner.
   string owner = 6;
   uint64 number = 7;
+  bool storm = 8;
+  // Written before the server is killed, or the next one would strike again.
+  failcity.v1.StormReport storm_report = 9;
+  int64 struck_at_unix_ms = 10;
 }
 
 message Player {

@@ -813,6 +813,7 @@ type Settings struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Beginner      bool                   `protobuf:"varint,1,opt,name=beginner,proto3" json:"beginner,omitempty"`
 	BotLevel      string                 `protobuf:"bytes,2,opt,name=bot_level,json=botLevel,proto3" json:"bot_level,omitempty"`
+	Storm         bool                   `protobuf:"varint,3,opt,name=storm,proto3" json:"storm,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -859,6 +860,13 @@ func (x *Settings) GetBotLevel() string {
 		return x.BotLevel
 	}
 	return ""
+}
+
+func (x *Settings) GetStorm() bool {
+	if x != nil {
+		return x.Storm
+	}
+	return false
 }
 
 type Start struct {
@@ -1758,7 +1766,13 @@ type Room struct {
 	Standing []string `protobuf:"bytes,6,rep,name=standing,proto3" json:"standing,omitempty"`
 	Host     string   `protobuf:"bytes,7,opt,name=host,proto3" json:"host,omitempty"`
 	// The receiver's own nickname.
-	You           string `protobuf:"bytes,8,opt,name=you,proto3" json:"you,omitempty"`
+	You string `protobuf:"bytes,8,opt,name=you,proto3" json:"you,omitempty"`
+	// The host wants the Storm, in which the game kills its own match server.
+	Storm bool `protobuf:"varint,9,opt,name=storm,proto3" json:"storm,omitempty"`
+	// This server can do it at all.
+	CanStorm bool `protobuf:"varint,10,opt,name=can_storm,json=canStorm,proto3" json:"can_storm,omitempty"`
+	// Set once the Storm has struck.
+	StormReport   *StormReport `protobuf:"bytes,11,opt,name=storm_report,json=stormReport,proto3" json:"storm_report,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1849,6 +1863,81 @@ func (x *Room) GetYou() string {
 	return ""
 }
 
+func (x *Room) GetStorm() bool {
+	if x != nil {
+		return x.Storm
+	}
+	return false
+}
+
+func (x *Room) GetCanStorm() bool {
+	if x != nil {
+		return x.CanStorm
+	}
+	return false
+}
+
+func (x *Room) GetStormReport() *StormReport {
+	if x != nil {
+		return x.StormReport
+	}
+	return nil
+}
+
+type StormReport struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Another server has taken over and the match goes on.
+	Over bool `protobuf:"varint,1,opt,name=over,proto3" json:"over,omitempty"`
+	// How long the match stood still. Zero if nobody could measure it.
+	Milliseconds  uint32 `protobuf:"varint,2,opt,name=milliseconds,proto3" json:"milliseconds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StormReport) Reset() {
+	*x = StormReport{}
+	mi := &file_failcity_v1_game_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StormReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StormReport) ProtoMessage() {}
+
+func (x *StormReport) ProtoReflect() protoreflect.Message {
+	mi := &file_failcity_v1_game_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StormReport.ProtoReflect.Descriptor instead.
+func (*StormReport) Descriptor() ([]byte, []int) {
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *StormReport) GetOver() bool {
+	if x != nil {
+		return x.Over
+	}
+	return false
+}
+
+func (x *StormReport) GetMilliseconds() uint32 {
+	if x != nil {
+		return x.Milliseconds
+	}
+	return 0
+}
+
 type Seat struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Role  Role                   `protobuf:"varint,1,opt,name=role,proto3,enum=failcity.v1.Role" json:"role,omitempty"`
@@ -1862,7 +1951,7 @@ type Seat struct {
 
 func (x *Seat) Reset() {
 	*x = Seat{}
-	mi := &file_failcity_v1_game_proto_msgTypes[22]
+	mi := &file_failcity_v1_game_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1874,7 +1963,7 @@ func (x *Seat) String() string {
 func (*Seat) ProtoMessage() {}
 
 func (x *Seat) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[22]
+	mi := &file_failcity_v1_game_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1887,7 +1976,7 @@ func (x *Seat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Seat.ProtoReflect.Descriptor instead.
 func (*Seat) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{22}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Seat) GetRole() Role {
@@ -1938,7 +2027,7 @@ type View struct {
 
 func (x *View) Reset() {
 	*x = View{}
-	mi := &file_failcity_v1_game_proto_msgTypes[23]
+	mi := &file_failcity_v1_game_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1950,7 +2039,7 @@ func (x *View) String() string {
 func (*View) ProtoMessage() {}
 
 func (x *View) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[23]
+	mi := &file_failcity_v1_game_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1963,7 +2052,7 @@ func (x *View) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use View.ProtoReflect.Descriptor instead.
 func (*View) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{23}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *View) GetTick() uint32 {
@@ -2087,7 +2176,7 @@ type Districts struct {
 
 func (x *Districts) Reset() {
 	*x = Districts{}
-	mi := &file_failcity_v1_game_proto_msgTypes[24]
+	mi := &file_failcity_v1_game_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2099,7 +2188,7 @@ func (x *Districts) String() string {
 func (*Districts) ProtoMessage() {}
 
 func (x *Districts) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[24]
+	mi := &file_failcity_v1_game_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2112,7 +2201,7 @@ func (x *Districts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Districts.ProtoReflect.Descriptor instead.
 func (*Districts) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{24}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Districts) GetItems() []*District {
@@ -2132,7 +2221,7 @@ type District struct {
 
 func (x *District) Reset() {
 	*x = District{}
-	mi := &file_failcity_v1_game_proto_msgTypes[25]
+	mi := &file_failcity_v1_game_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2144,7 +2233,7 @@ func (x *District) String() string {
 func (*District) ProtoMessage() {}
 
 func (x *District) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[25]
+	mi := &file_failcity_v1_game_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2157,7 +2246,7 @@ func (x *District) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use District.ProtoReflect.Descriptor instead.
 func (*District) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{25}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *District) GetId() string {
@@ -2183,7 +2272,7 @@ type Symptoms struct {
 
 func (x *Symptoms) Reset() {
 	*x = Symptoms{}
-	mi := &file_failcity_v1_game_proto_msgTypes[26]
+	mi := &file_failcity_v1_game_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2195,7 +2284,7 @@ func (x *Symptoms) String() string {
 func (*Symptoms) ProtoMessage() {}
 
 func (x *Symptoms) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[26]
+	mi := &file_failcity_v1_game_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2208,7 +2297,7 @@ func (x *Symptoms) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Symptoms.ProtoReflect.Descriptor instead.
 func (*Symptoms) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{26}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *Symptoms) GetItems() []*Symptom {
@@ -2228,7 +2317,7 @@ type Symptom struct {
 
 func (x *Symptom) Reset() {
 	*x = Symptom{}
-	mi := &file_failcity_v1_game_proto_msgTypes[27]
+	mi := &file_failcity_v1_game_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2240,7 +2329,7 @@ func (x *Symptom) String() string {
 func (*Symptom) ProtoMessage() {}
 
 func (x *Symptom) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[27]
+	mi := &file_failcity_v1_game_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2253,7 +2342,7 @@ func (x *Symptom) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Symptom.ProtoReflect.Descriptor instead.
 func (*Symptom) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{27}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Symptom) GetDistrict() string {
@@ -2279,7 +2368,7 @@ type Readings struct {
 
 func (x *Readings) Reset() {
 	*x = Readings{}
-	mi := &file_failcity_v1_game_proto_msgTypes[28]
+	mi := &file_failcity_v1_game_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2291,7 +2380,7 @@ func (x *Readings) String() string {
 func (*Readings) ProtoMessage() {}
 
 func (x *Readings) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[28]
+	mi := &file_failcity_v1_game_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2304,7 +2393,7 @@ func (x *Readings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Readings.ProtoReflect.Descriptor instead.
 func (*Readings) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{28}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Readings) GetItems() []*Reading {
@@ -2324,7 +2413,7 @@ type Reading struct {
 
 func (x *Reading) Reset() {
 	*x = Reading{}
-	mi := &file_failcity_v1_game_proto_msgTypes[29]
+	mi := &file_failcity_v1_game_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2336,7 +2425,7 @@ func (x *Reading) String() string {
 func (*Reading) ProtoMessage() {}
 
 func (x *Reading) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[29]
+	mi := &file_failcity_v1_game_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2349,7 +2438,7 @@ func (x *Reading) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reading.ProtoReflect.Descriptor instead.
 func (*Reading) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{29}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Reading) GetDistrict() string {
@@ -2375,7 +2464,7 @@ type Logs struct {
 
 func (x *Logs) Reset() {
 	*x = Logs{}
-	mi := &file_failcity_v1_game_proto_msgTypes[30]
+	mi := &file_failcity_v1_game_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2387,7 +2476,7 @@ func (x *Logs) String() string {
 func (*Logs) ProtoMessage() {}
 
 func (x *Logs) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[30]
+	mi := &file_failcity_v1_game_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2400,7 +2489,7 @@ func (x *Logs) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Logs.ProtoReflect.Descriptor instead.
 func (*Logs) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{30}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Logs) GetItems() []*OpenLog {
@@ -2421,7 +2510,7 @@ type OpenLog struct {
 
 func (x *OpenLog) Reset() {
 	*x = OpenLog{}
-	mi := &file_failcity_v1_game_proto_msgTypes[31]
+	mi := &file_failcity_v1_game_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2433,7 +2522,7 @@ func (x *OpenLog) String() string {
 func (*OpenLog) ProtoMessage() {}
 
 func (x *OpenLog) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[31]
+	mi := &file_failcity_v1_game_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2446,7 +2535,7 @@ func (x *OpenLog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenLog.ProtoReflect.Descriptor instead.
 func (*OpenLog) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{31}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *OpenLog) GetDistrict() string {
@@ -2479,7 +2568,7 @@ type Tools struct {
 
 func (x *Tools) Reset() {
 	*x = Tools{}
-	mi := &file_failcity_v1_game_proto_msgTypes[32]
+	mi := &file_failcity_v1_game_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2491,7 +2580,7 @@ func (x *Tools) String() string {
 func (*Tools) ProtoMessage() {}
 
 func (x *Tools) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[32]
+	mi := &file_failcity_v1_game_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2504,7 +2593,7 @@ func (x *Tools) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tools.ProtoReflect.Descriptor instead.
 func (*Tools) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{32}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *Tools) GetItems() []*Tool {
@@ -2526,7 +2615,7 @@ type Tool struct {
 
 func (x *Tool) Reset() {
 	*x = Tool{}
-	mi := &file_failcity_v1_game_proto_msgTypes[33]
+	mi := &file_failcity_v1_game_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2538,7 +2627,7 @@ func (x *Tool) String() string {
 func (*Tool) ProtoMessage() {}
 
 func (x *Tool) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[33]
+	mi := &file_failcity_v1_game_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2551,7 +2640,7 @@ func (x *Tool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tool.ProtoReflect.Descriptor instead.
 func (*Tool) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{33}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Tool) GetId() string {
@@ -2585,7 +2674,7 @@ type Results struct {
 
 func (x *Results) Reset() {
 	*x = Results{}
-	mi := &file_failcity_v1_game_proto_msgTypes[34]
+	mi := &file_failcity_v1_game_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2597,7 +2686,7 @@ func (x *Results) String() string {
 func (*Results) ProtoMessage() {}
 
 func (x *Results) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[34]
+	mi := &file_failcity_v1_game_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2610,7 +2699,7 @@ func (x *Results) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Results.ProtoReflect.Descriptor instead.
 func (*Results) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{34}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *Results) GetItems() []*ToolResult {
@@ -2632,7 +2721,7 @@ type ToolResult struct {
 
 func (x *ToolResult) Reset() {
 	*x = ToolResult{}
-	mi := &file_failcity_v1_game_proto_msgTypes[35]
+	mi := &file_failcity_v1_game_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2644,7 +2733,7 @@ func (x *ToolResult) String() string {
 func (*ToolResult) ProtoMessage() {}
 
 func (x *ToolResult) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[35]
+	mi := &file_failcity_v1_game_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2657,7 +2746,7 @@ func (x *ToolResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolResult.ProtoReflect.Descriptor instead.
 func (*ToolResult) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{35}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ToolResult) GetTick() uint32 {
@@ -2697,7 +2786,7 @@ type Links struct {
 
 func (x *Links) Reset() {
 	*x = Links{}
-	mi := &file_failcity_v1_game_proto_msgTypes[36]
+	mi := &file_failcity_v1_game_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2709,7 +2798,7 @@ func (x *Links) String() string {
 func (*Links) ProtoMessage() {}
 
 func (x *Links) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[36]
+	mi := &file_failcity_v1_game_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2722,7 +2811,7 @@ func (x *Links) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Links.ProtoReflect.Descriptor instead.
 func (*Links) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{36}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Links) GetItems() []*Link {
@@ -2742,7 +2831,7 @@ type Link struct {
 
 func (x *Link) Reset() {
 	*x = Link{}
-	mi := &file_failcity_v1_game_proto_msgTypes[37]
+	mi := &file_failcity_v1_game_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2754,7 +2843,7 @@ func (x *Link) String() string {
 func (*Link) ProtoMessage() {}
 
 func (x *Link) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[37]
+	mi := &file_failcity_v1_game_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2767,7 +2856,7 @@ func (x *Link) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Link.ProtoReflect.Descriptor instead.
 func (*Link) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{37}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *Link) GetDistrict() string {
@@ -2795,7 +2884,7 @@ type Hand struct {
 
 func (x *Hand) Reset() {
 	*x = Hand{}
-	mi := &file_failcity_v1_game_proto_msgTypes[38]
+	mi := &file_failcity_v1_game_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2807,7 +2896,7 @@ func (x *Hand) String() string {
 func (*Hand) ProtoMessage() {}
 
 func (x *Hand) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[38]
+	mi := &file_failcity_v1_game_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2820,7 +2909,7 @@ func (x *Hand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hand.ProtoReflect.Descriptor instead.
 func (*Hand) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{38}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *Hand) GetItems() []*Card {
@@ -2847,7 +2936,7 @@ type Card struct {
 
 func (x *Card) Reset() {
 	*x = Card{}
-	mi := &file_failcity_v1_game_proto_msgTypes[39]
+	mi := &file_failcity_v1_game_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2859,7 +2948,7 @@ func (x *Card) String() string {
 func (*Card) ProtoMessage() {}
 
 func (x *Card) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[39]
+	mi := &file_failcity_v1_game_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2872,7 +2961,7 @@ func (x *Card) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Card.ProtoReflect.Descriptor instead.
 func (*Card) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{39}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *Card) GetId() string {
@@ -2898,7 +2987,7 @@ type Attacks struct {
 
 func (x *Attacks) Reset() {
 	*x = Attacks{}
-	mi := &file_failcity_v1_game_proto_msgTypes[40]
+	mi := &file_failcity_v1_game_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2910,7 +2999,7 @@ func (x *Attacks) String() string {
 func (*Attacks) ProtoMessage() {}
 
 func (x *Attacks) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[40]
+	mi := &file_failcity_v1_game_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2923,7 +3012,7 @@ func (x *Attacks) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attacks.ProtoReflect.Descriptor instead.
 func (*Attacks) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{40}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *Attacks) GetItems() []*Attack {
@@ -2944,7 +3033,7 @@ type Attack struct {
 
 func (x *Attack) Reset() {
 	*x = Attack{}
-	mi := &file_failcity_v1_game_proto_msgTypes[41]
+	mi := &file_failcity_v1_game_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2956,7 +3045,7 @@ func (x *Attack) String() string {
 func (*Attack) ProtoMessage() {}
 
 func (x *Attack) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[41]
+	mi := &file_failcity_v1_game_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2969,7 +3058,7 @@ func (x *Attack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attack.ProtoReflect.Descriptor instead.
 func (*Attack) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{41}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *Attack) GetId() string {
@@ -3007,7 +3096,7 @@ type Rulebook struct {
 
 func (x *Rulebook) Reset() {
 	*x = Rulebook{}
-	mi := &file_failcity_v1_game_proto_msgTypes[42]
+	mi := &file_failcity_v1_game_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3019,7 +3108,7 @@ func (x *Rulebook) String() string {
 func (*Rulebook) ProtoMessage() {}
 
 func (x *Rulebook) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[42]
+	mi := &file_failcity_v1_game_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3032,7 +3121,7 @@ func (x *Rulebook) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rulebook.ProtoReflect.Descriptor instead.
 func (*Rulebook) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{42}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *Rulebook) GetTicksPerSecond() uint32 {
@@ -3085,7 +3174,7 @@ type RulebookAttack struct {
 
 func (x *RulebookAttack) Reset() {
 	*x = RulebookAttack{}
-	mi := &file_failcity_v1_game_proto_msgTypes[43]
+	mi := &file_failcity_v1_game_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3097,7 +3186,7 @@ func (x *RulebookAttack) String() string {
 func (*RulebookAttack) ProtoMessage() {}
 
 func (x *RulebookAttack) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[43]
+	mi := &file_failcity_v1_game_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3110,7 +3199,7 @@ func (x *RulebookAttack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RulebookAttack.ProtoReflect.Descriptor instead.
 func (*RulebookAttack) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{43}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *RulebookAttack) GetId() string {
@@ -3172,7 +3261,7 @@ type RulebookTool struct {
 
 func (x *RulebookTool) Reset() {
 	*x = RulebookTool{}
-	mi := &file_failcity_v1_game_proto_msgTypes[44]
+	mi := &file_failcity_v1_game_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3184,7 +3273,7 @@ func (x *RulebookTool) String() string {
 func (*RulebookTool) ProtoMessage() {}
 
 func (x *RulebookTool) ProtoReflect() protoreflect.Message {
-	mi := &file_failcity_v1_game_proto_msgTypes[44]
+	mi := &file_failcity_v1_game_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3197,7 +3286,7 @@ func (x *RulebookTool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RulebookTool.ProtoReflect.Descriptor instead.
 func (*RulebookTool) Descriptor() ([]byte, []int) {
-	return file_failcity_v1_game_proto_rawDescGZIP(), []int{44}
+	return file_failcity_v1_game_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *RulebookTool) GetId() string {
@@ -3248,10 +3337,11 @@ const file_failcity_v1_game_proto_rawDesc = "" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\"1\n" +
 	"\bPickSeat\x12%\n" +
-	"\x04role\x18\x01 \x01(\x0e2\x11.failcity.v1.RoleR\x04role\"C\n" +
+	"\x04role\x18\x01 \x01(\x0e2\x11.failcity.v1.RoleR\x04role\"Y\n" +
 	"\bSettings\x12\x1a\n" +
 	"\bbeginner\x18\x01 \x01(\bR\bbeginner\x12\x1b\n" +
-	"\tbot_level\x18\x02 \x01(\tR\bbotLevel\"\a\n" +
+	"\tbot_level\x18\x02 \x01(\tR\bbotLevel\x12\x14\n" +
+	"\x05storm\x18\x03 \x01(\bR\x05storm\"\a\n" +
 	"\x05Start\"\a\n" +
 	"\x05Leave\"\t\n" +
 	"\aRematch\";\n" +
@@ -3302,7 +3392,7 @@ const file_failcity_v1_game_proto_rawDesc = "" +
 	"\x04from\x18\x02 \x01(\x0e2\x11.failcity.v1.RoleR\x04from\x12)\n" +
 	"\x04kind\x18\x03 \x01(\x0e2\x15.failcity.v1.CallKindR\x04kind\x12\x1a\n" +
 	"\bdistrict\x18\x04 \x01(\tR\bdistrict\x12\x12\n" +
-	"\x04tool\x18\x05 \x01(\tR\x04tool\"\x88\x02\n" +
+	"\x04tool\x18\x05 \x01(\tR\x04tool\"\xf8\x02\n" +
 	"\x04Room\x12(\n" +
 	"\x05phase\x18\x01 \x01(\x0e2\x12.failcity.v1.PhaseR\x05phase\x122\n" +
 	"\tcity_mode\x18\x02 \x01(\x0e2\x15.failcity.v1.CityModeR\bcityMode\x12\x1a\n" +
@@ -3311,7 +3401,14 @@ const file_failcity_v1_game_proto_rawDesc = "" +
 	"\x05seats\x18\x05 \x03(\v2\x11.failcity.v1.SeatR\x05seats\x12\x1a\n" +
 	"\bstanding\x18\x06 \x03(\tR\bstanding\x12\x12\n" +
 	"\x04host\x18\a \x01(\tR\x04host\x12\x10\n" +
-	"\x03you\x18\b \x01(\tR\x03you\"[\n" +
+	"\x03you\x18\b \x01(\tR\x03you\x12\x14\n" +
+	"\x05storm\x18\t \x01(\bR\x05storm\x12\x1b\n" +
+	"\tcan_storm\x18\n" +
+	" \x01(\bR\bcanStorm\x12;\n" +
+	"\fstorm_report\x18\v \x01(\v2\x18.failcity.v1.StormReportR\vstormReport\"E\n" +
+	"\vStormReport\x12\x12\n" +
+	"\x04over\x18\x01 \x01(\bR\x04over\x12\"\n" +
+	"\fmilliseconds\x18\x02 \x01(\rR\fmilliseconds\"[\n" +
 	"\x04Seat\x12%\n" +
 	"\x04role\x18\x01 \x01(\x0e2\x11.failcity.v1.RoleR\x04role\x12\x1a\n" +
 	"\bnickname\x18\x02 \x01(\tR\bnickname\x12\x10\n" +
@@ -3467,7 +3564,7 @@ func file_failcity_v1_game_proto_rawDescGZIP() []byte {
 }
 
 var file_failcity_v1_game_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_failcity_v1_game_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_failcity_v1_game_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
 var file_failcity_v1_game_proto_goTypes = []any{
 	(Role)(0),              // 0: failcity.v1.Role
 	(State)(0),             // 1: failcity.v1.State
@@ -3497,29 +3594,30 @@ var file_failcity_v1_game_proto_goTypes = []any{
 	(*Goodbye)(nil),        // 25: failcity.v1.Goodbye
 	(*HeardCall)(nil),      // 26: failcity.v1.HeardCall
 	(*Room)(nil),           // 27: failcity.v1.Room
-	(*Seat)(nil),           // 28: failcity.v1.Seat
-	(*View)(nil),           // 29: failcity.v1.View
-	(*Districts)(nil),      // 30: failcity.v1.Districts
-	(*District)(nil),       // 31: failcity.v1.District
-	(*Symptoms)(nil),       // 32: failcity.v1.Symptoms
-	(*Symptom)(nil),        // 33: failcity.v1.Symptom
-	(*Readings)(nil),       // 34: failcity.v1.Readings
-	(*Reading)(nil),        // 35: failcity.v1.Reading
-	(*Logs)(nil),           // 36: failcity.v1.Logs
-	(*OpenLog)(nil),        // 37: failcity.v1.OpenLog
-	(*Tools)(nil),          // 38: failcity.v1.Tools
-	(*Tool)(nil),           // 39: failcity.v1.Tool
-	(*Results)(nil),        // 40: failcity.v1.Results
-	(*ToolResult)(nil),     // 41: failcity.v1.ToolResult
-	(*Links)(nil),          // 42: failcity.v1.Links
-	(*Link)(nil),           // 43: failcity.v1.Link
-	(*Hand)(nil),           // 44: failcity.v1.Hand
-	(*Card)(nil),           // 45: failcity.v1.Card
-	(*Attacks)(nil),        // 46: failcity.v1.Attacks
-	(*Attack)(nil),         // 47: failcity.v1.Attack
-	(*Rulebook)(nil),       // 48: failcity.v1.Rulebook
-	(*RulebookAttack)(nil), // 49: failcity.v1.RulebookAttack
-	(*RulebookTool)(nil),   // 50: failcity.v1.RulebookTool
+	(*StormReport)(nil),    // 28: failcity.v1.StormReport
+	(*Seat)(nil),           // 29: failcity.v1.Seat
+	(*View)(nil),           // 30: failcity.v1.View
+	(*Districts)(nil),      // 31: failcity.v1.Districts
+	(*District)(nil),       // 32: failcity.v1.District
+	(*Symptoms)(nil),       // 33: failcity.v1.Symptoms
+	(*Symptom)(nil),        // 34: failcity.v1.Symptom
+	(*Readings)(nil),       // 35: failcity.v1.Readings
+	(*Reading)(nil),        // 36: failcity.v1.Reading
+	(*Logs)(nil),           // 37: failcity.v1.Logs
+	(*OpenLog)(nil),        // 38: failcity.v1.OpenLog
+	(*Tools)(nil),          // 39: failcity.v1.Tools
+	(*Tool)(nil),           // 40: failcity.v1.Tool
+	(*Results)(nil),        // 41: failcity.v1.Results
+	(*ToolResult)(nil),     // 42: failcity.v1.ToolResult
+	(*Links)(nil),          // 43: failcity.v1.Links
+	(*Link)(nil),           // 44: failcity.v1.Link
+	(*Hand)(nil),           // 45: failcity.v1.Hand
+	(*Card)(nil),           // 46: failcity.v1.Card
+	(*Attacks)(nil),        // 47: failcity.v1.Attacks
+	(*Attack)(nil),         // 48: failcity.v1.Attack
+	(*Rulebook)(nil),       // 49: failcity.v1.Rulebook
+	(*RulebookAttack)(nil), // 50: failcity.v1.RulebookAttack
+	(*RulebookTool)(nil),   // 51: failcity.v1.RulebookTool
 }
 var file_failcity_v1_game_proto_depIdxs = []int32{
 	7,  // 0: failcity.v1.ClientMessage.create_room:type_name -> failcity.v1.CreateRoom
@@ -3543,43 +3641,44 @@ var file_failcity_v1_game_proto_depIdxs = []int32{
 	23, // 18: failcity.v1.ServerMessage.pulse:type_name -> failcity.v1.Pulse
 	24, // 19: failcity.v1.ServerMessage.answer:type_name -> failcity.v1.Answer
 	25, // 20: failcity.v1.ServerMessage.goodbye:type_name -> failcity.v1.Goodbye
-	48, // 21: failcity.v1.Welcome.rulebook:type_name -> failcity.v1.Rulebook
+	49, // 21: failcity.v1.Welcome.rulebook:type_name -> failcity.v1.Rulebook
 	27, // 22: failcity.v1.Update.room:type_name -> failcity.v1.Room
-	29, // 23: failcity.v1.Update.view:type_name -> failcity.v1.View
+	30, // 23: failcity.v1.Update.view:type_name -> failcity.v1.View
 	24, // 24: failcity.v1.Update.answers:type_name -> failcity.v1.Answer
 	26, // 25: failcity.v1.Update.calls:type_name -> failcity.v1.HeardCall
 	0,  // 26: failcity.v1.HeardCall.from:type_name -> failcity.v1.Role
 	3,  // 27: failcity.v1.HeardCall.kind:type_name -> failcity.v1.CallKind
 	4,  // 28: failcity.v1.Room.phase:type_name -> failcity.v1.Phase
 	5,  // 29: failcity.v1.Room.city_mode:type_name -> failcity.v1.CityMode
-	28, // 30: failcity.v1.Room.seats:type_name -> failcity.v1.Seat
-	0,  // 31: failcity.v1.Seat.role:type_name -> failcity.v1.Role
-	30, // 32: failcity.v1.View.districts:type_name -> failcity.v1.Districts
-	32, // 33: failcity.v1.View.symptoms:type_name -> failcity.v1.Symptoms
-	34, // 34: failcity.v1.View.readings:type_name -> failcity.v1.Readings
-	36, // 35: failcity.v1.View.logs:type_name -> failcity.v1.Logs
-	38, // 36: failcity.v1.View.tools:type_name -> failcity.v1.Tools
-	40, // 37: failcity.v1.View.results:type_name -> failcity.v1.Results
-	42, // 38: failcity.v1.View.links:type_name -> failcity.v1.Links
-	44, // 39: failcity.v1.View.hand:type_name -> failcity.v1.Hand
-	46, // 40: failcity.v1.View.attacks:type_name -> failcity.v1.Attacks
-	31, // 41: failcity.v1.Districts.items:type_name -> failcity.v1.District
-	1,  // 42: failcity.v1.District.state:type_name -> failcity.v1.State
-	33, // 43: failcity.v1.Symptoms.items:type_name -> failcity.v1.Symptom
-	35, // 44: failcity.v1.Readings.items:type_name -> failcity.v1.Reading
-	37, // 45: failcity.v1.Logs.items:type_name -> failcity.v1.OpenLog
-	39, // 46: failcity.v1.Tools.items:type_name -> failcity.v1.Tool
-	41, // 47: failcity.v1.Results.items:type_name -> failcity.v1.ToolResult
-	43, // 48: failcity.v1.Links.items:type_name -> failcity.v1.Link
-	45, // 49: failcity.v1.Hand.items:type_name -> failcity.v1.Card
-	47, // 50: failcity.v1.Attacks.items:type_name -> failcity.v1.Attack
-	49, // 51: failcity.v1.Rulebook.attacks:type_name -> failcity.v1.RulebookAttack
-	50, // 52: failcity.v1.Rulebook.tools:type_name -> failcity.v1.RulebookTool
-	53, // [53:53] is the sub-list for method output_type
-	53, // [53:53] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	29, // 30: failcity.v1.Room.seats:type_name -> failcity.v1.Seat
+	28, // 31: failcity.v1.Room.storm_report:type_name -> failcity.v1.StormReport
+	0,  // 32: failcity.v1.Seat.role:type_name -> failcity.v1.Role
+	31, // 33: failcity.v1.View.districts:type_name -> failcity.v1.Districts
+	33, // 34: failcity.v1.View.symptoms:type_name -> failcity.v1.Symptoms
+	35, // 35: failcity.v1.View.readings:type_name -> failcity.v1.Readings
+	37, // 36: failcity.v1.View.logs:type_name -> failcity.v1.Logs
+	39, // 37: failcity.v1.View.tools:type_name -> failcity.v1.Tools
+	41, // 38: failcity.v1.View.results:type_name -> failcity.v1.Results
+	43, // 39: failcity.v1.View.links:type_name -> failcity.v1.Links
+	45, // 40: failcity.v1.View.hand:type_name -> failcity.v1.Hand
+	47, // 41: failcity.v1.View.attacks:type_name -> failcity.v1.Attacks
+	32, // 42: failcity.v1.Districts.items:type_name -> failcity.v1.District
+	1,  // 43: failcity.v1.District.state:type_name -> failcity.v1.State
+	34, // 44: failcity.v1.Symptoms.items:type_name -> failcity.v1.Symptom
+	36, // 45: failcity.v1.Readings.items:type_name -> failcity.v1.Reading
+	38, // 46: failcity.v1.Logs.items:type_name -> failcity.v1.OpenLog
+	40, // 47: failcity.v1.Tools.items:type_name -> failcity.v1.Tool
+	42, // 48: failcity.v1.Results.items:type_name -> failcity.v1.ToolResult
+	44, // 49: failcity.v1.Links.items:type_name -> failcity.v1.Link
+	46, // 50: failcity.v1.Hand.items:type_name -> failcity.v1.Card
+	48, // 51: failcity.v1.Attacks.items:type_name -> failcity.v1.Attack
+	50, // 52: failcity.v1.Rulebook.attacks:type_name -> failcity.v1.RulebookAttack
+	51, // 53: failcity.v1.Rulebook.tools:type_name -> failcity.v1.RulebookTool
+	54, // [54:54] is the sub-list for method output_type
+	54, // [54:54] is the sub-list for method input_type
+	54, // [54:54] is the sub-list for extension type_name
+	54, // [54:54] is the sub-list for extension extendee
+	0,  // [0:54] is the sub-list for field type_name
 }
 
 func init() { file_failcity_v1_game_proto_init() }
@@ -3609,14 +3708,14 @@ func file_failcity_v1_game_proto_init() {
 		(*ServerMessage_Answer)(nil),
 		(*ServerMessage_Goodbye)(nil),
 	}
-	file_failcity_v1_game_proto_msgTypes[23].OneofWrappers = []any{}
+	file_failcity_v1_game_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_failcity_v1_game_proto_rawDesc), len(file_failcity_v1_game_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   45,
+			NumMessages:   46,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

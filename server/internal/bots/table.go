@@ -102,6 +102,34 @@ func (t *Table) Say(from rules.Role, c Call, now int) { t.deliver(from, c, now) 
 // Heard takes out the calls that have reached a person's seat.
 func (t *Table) Heard(role rules.Role, now int) []Call { return t.seat(role).hear(now) }
 
+// Mail is a call that has not reached a seat yet.
+type Mail struct {
+	To   rules.Role
+	At   int
+	Call Call
+}
+
+// Mail returns all calls that are still on their way.
+func (t *Table) Mail() []Mail {
+	var out []Mail
+	for _, s := range t.seats {
+		for _, m := range s.inbox {
+			out = append(out, Mail{To: s.role, At: m.at, Call: m.call})
+		}
+	}
+	return out
+}
+
+// SetMail puts calls from another table on their way again.
+func (t *Table) SetMail(all []Mail) {
+	for _, m := range all {
+		if m.To >= rules.Watcher && m.To <= rules.Timer {
+			s := t.seat(m.To)
+			s.inbox = append(s.inbox, mail{at: m.At, call: m.Call})
+		}
+	}
+}
+
 func keeper(r rules.Role) bool { return r >= rules.Watcher && r <= rules.Fixer }
 
 // Next returns the commands for the coming tick. view must return what the

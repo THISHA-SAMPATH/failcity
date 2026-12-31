@@ -4,14 +4,17 @@ package room
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"failcity/server/internal/bots"
 	pb "failcity/server/internal/failcityv1"
+	logpb "failcity/server/internal/logv1"
 	"failcity/server/internal/rules"
 )
 
@@ -56,8 +59,8 @@ const (
 
 type player struct {
 	name    string
-	token   string
-	role    rules.Role // zero while standing
+	token   [sha256.Size]byte // only its hash
+	role    rules.Role        // zero while standing
 	box     *box
 	away    bool
 	awayAt  time.Time
@@ -68,6 +71,19 @@ type player struct {
 	answered map[uint64]string
 	// The player may answer the questions about this match.
 	about *ended
+}
+
+func newPlayer(name string, w *pb.Welcome) *player {
+	return &player{name: name, waiting: map[uint64]bool{}, answered: map[uint64]string{}, box: newBox(w)}
+}
+
+// use notes the id of a request and forgets answers that are too old.
+func (p *player) use(id uint64) {
+	p.highest = max(p.highest, id)
+	p.box.used(id)
+	if p.highest > idWindow {
+		maps.DeleteFunc(p.answered, func(old uint64, _ string) bool { return old <= p.highest-idWindow })
+	}
 }
 
 // ended is a finished match as one player saw it.
@@ -112,10 +128,17 @@ type room struct {
 	startedAt time.Time
 	overAt    time.Time
 	tick      int
-	entries   int
+	seed      uint64
 	queue     []queued
 	calls     []said
 	tally     *tally
+
+	at        Place // the end of this room's log
+	savedTick int
+	// A request changed the room, so it has to be saved. The players learn of
+	// it afterwards, from after and from tellRoom.
+	changed bool
+	after   []func()
 }
 
 func newRoom(h *Hub, code string) *room {
@@ -153,7 +176,11 @@ func (r *room) run() {
 		case <-r.clock.C:
 			r.onTick(time.Now())
 		case <-r.hub.ctx.Done():
-			r.close(ServerStopping)
+			if r.hub.log.Lasts() {
+				r.pause()
+			} else {
+				r.close(ServerStopping)
+			}
 		}
 	}
 }
@@ -162,14 +189,32 @@ func (r *room) close(reason string) {
 	for _, p := range r.players {
 		p.box.leave(reason)
 	}
-	if r.id != "" {
-		r.hub.log.Drop(r.id)
-	}
+	r.hub.log.Drop(r.code)
 	r.closed = true
 	slog.Info("room closed", "reason", reason, "ticks", r.tick)
 }
 
+// pause ends the room here and leaves it to the next server. Nobody is told
+// goodbye, because a browser would then give up its seat.
+func (r *room) pause() {
+	if s, err := r.snapshot(); err != nil {
+		slog.Error("cannot save the room", "err", err)
+	} else if err := r.append(&logpb.Record{Body: &logpb.Record_Snapshot{Snapshot: s}}, true); err != nil {
+		slog.Error("cannot save the room", "err", err)
+	}
+	r.letGo()
+}
+
+func (r *room) letGo() {
+	for _, p := range r.players {
+		p.box.hangUp()
+	}
+	r.closed = true
+	slog.Info("room left for another server", "ticks", r.tick)
+}
+
 func (r *room) onTick(now time.Time) {
+	before := len(r.players)
 	for _, p := range slices.Clone(r.players) {
 		if p.away && now.Sub(p.awayAt) >= r.hub.limits.Away {
 			r.remove(p)
@@ -178,6 +223,12 @@ func (r *room) onTick(now time.Time) {
 	if len(r.players) == 0 {
 		r.close(RoomClosed)
 		return
+	}
+	if len(r.players) < before {
+		if !r.keep() {
+			return
+		}
+		r.tellRoom()
 	}
 	switch r.phase {
 	case pb.Phase_PHASE_LOBBY:
@@ -214,11 +265,9 @@ func (r *room) step(now time.Time) {
 	// shift their numbers.
 	cmds = append(cmds, r.table.Next(r.tick, r.match.View)...)
 	events := r.match.Step(r.tick, cmds)
-	calls := make([]bots.Call, 0, len(spoken))
-	for _, s := range spoken {
-		calls = append(calls, s.call)
-	}
-	if len(cmds)+len(calls)+len(events) > 0 && !r.save(Entry{Tick: r.tick, Commands: cmds, Calls: calls, Events: events}) {
+	// An empty record each second tells the next server how far we came.
+	news := len(cmds)+len(spoken)+len(events) > 0 || r.tick-r.savedTick >= r.hub.guide.TicksPerSecond
+	if news && !r.saved(r.append(stepToLog(r.tick, people, cmds, spoken, events), false)) {
 		return
 	}
 	for _, s := range spoken {
@@ -226,22 +275,7 @@ func (r *room) step(now time.Time) {
 		r.settle(s.from, s.id, "")
 	}
 
-	views := map[rules.Role]rules.RoleView{}
-	sent := map[rules.Role]int{}
-	for _, q := range people {
-		role := q.cmd.Role
-		if _, ok := views[role]; !ok {
-			views[role] = r.match.View(role)
-		}
-		reason := ""
-		for _, no := range views[role].Refused {
-			if no.Command == sent[role] {
-				reason = string(no.Reason)
-			}
-		}
-		sent[role]++
-		r.settle(q.from, q.id, reason)
-	}
+	views := r.answer(people)
 	for _, p := range r.players {
 		if p.away {
 			continue
@@ -257,8 +291,38 @@ func (r *room) step(now time.Time) {
 	if len(events) > 0 && events[len(events)-1].Kind == rules.MatchEnded {
 		r.phase, r.overAt = pb.Phase_PHASE_OVER, now
 		r.finish(events[len(events)-1].Outcome)
-		r.tellRoom()
+		if r.keep() {
+			r.tellRoom()
+		}
+		return
 	}
+	if r.tick%(snapshotSeconds*r.hub.guide.TicksPerSecond) == 0 {
+		r.keep()
+	}
+}
+
+// answer tells people whether their commands were accepted, and returns the
+// views that it needed.
+func (r *room) answer(people []queued) map[rules.Role]rules.RoleView {
+	views := map[rules.Role]rules.RoleView{}
+	sent := map[rules.Role]int{}
+	for _, q := range people {
+		role := q.cmd.Role
+		if _, ok := views[role]; !ok {
+			views[role] = r.match.View(role)
+		}
+		reason := ""
+		for _, no := range views[role].Refused {
+			if no.Command == sent[role] {
+				reason = string(no.Reason)
+			}
+		}
+		sent[role]++
+		if q.from != nil { // nobody, if the player has left since
+			r.settle(q.from, q.id, reason)
+		}
+	}
+	return views
 }
 
 // finish writes down how the match went and lets the players judge it.
@@ -306,7 +370,7 @@ func (r *room) feedback(p *player, f *pb.Feedback) string {
 	if !ok {
 		return ServerTrouble
 	}
-	p.about = nil
+	p.about, r.changed = nil, true
 	return ""
 }
 
@@ -320,39 +384,30 @@ func (r *room) rematch(p *player) string {
 	case r.phase == pb.Phase_PHASE_LOBBY:
 		return ""
 	}
-	r.hub.log.Drop(r.id)
 	r.phase, r.activeAt = pb.Phase_PHASE_LOBBY, time.Now()
 	r.id, r.match, r.table, r.tally = "", nil, nil, nil
-	r.tick, r.entries = 0, 0
-	for _, q := range r.players {
-		q.box.forget()
-	}
-	r.tellRoom()
+	r.tick, r.savedTick, r.changed = 0, 0, true
+	r.after = append(r.after, func() {
+		for _, q := range r.players {
+			q.box.forget()
+		}
+	})
 	return ""
-}
-
-func (r *room) save(e Entry) bool {
-	r.entries++
-	e.Match, e.Number = r.id, r.entries
-	if err := r.hub.log.Append(e); err != nil {
-		// The players must not see what was not saved, so the match ends here.
-		slog.Error("cannot save the match", "err", err)
-		r.close(ServerTrouble)
-		return false
-	}
-	return true
 }
 
 func (r *room) passCalls() {
 	for _, p := range r.players {
-		if p.away {
-			continue
+		if !p.away {
+			r.passTo(p)
 		}
-		for _, c := range r.table.Heard(p.role, r.tick) {
-			p.box.call(&pb.HeardCall{
-				Tick: num(r.tick), From: roleToWire(c.From), Kind: callToWire[c.Kind], District: c.District, Tool: c.Tool,
-			})
-		}
+	}
+}
+
+func (r *room) passTo(p *player) {
+	for _, c := range r.table.Heard(p.role, r.tick) {
+		p.box.call(&pb.HeardCall{
+			Tick: num(r.tick), From: roleToWire(c.From), Kind: callToWire[c.Kind], District: c.District, Tool: c.Tool,
+		})
 	}
 }
 
@@ -367,19 +422,22 @@ func (r *room) admit(name string, id uint64) (*player, string) {
 		return nil, NicknameTaken
 	}
 	token := rand.Text()
-	p := &player{
-		name: name, token: token, waiting: map[uint64]bool{}, answered: map[uint64]string{}, highest: id,
-		box: newBox(&pb.Welcome{Code: r.code, Token: token, Rulebook: r.hub.rulebook}),
-	}
-	p.box.used(id)
+	p := newPlayer(name, &pb.Welcome{Code: r.code, Token: token, Rulebook: r.hub.rulebook})
+	p.token = sha256.Sum256([]byte(token))
+	p.use(id)
 	r.players = append(r.players, p)
 	r.activeAt = time.Now()
+	if !r.keep() {
+		return nil, ServerTrouble
+	}
 	return p, ""
 }
 
 func (r *room) byToken(token string) *player {
+	hash := sha256.Sum256([]byte(token))
 	for _, p := range r.players {
-		if subtle.ConstantTimeCompare([]byte(p.token), []byte(token)) == 1 {
+		if subtle.ConstantTimeCompare(p.token[:], hash[:]) == 1 {
+			p.box.knows(token)
 			return p
 		}
 	}
@@ -411,12 +469,12 @@ func (r *room) disconnect(p *player, connection int) {
 }
 
 // remove takes a player out for good. During a match the bot keeps the seat.
+// The caller saves the room and tells it.
 func (r *room) remove(p *player) {
 	r.players = slices.DeleteFunc(r.players, func(q *player) bool { return q == p })
 	if !p.away && r.phase != pb.Phase_PHASE_LOBBY {
 		r.table.Return(p.role, r.match.View(p.role))
 	}
-	r.tellRoom()
 }
 
 func (r *room) handle(p *player, connection int, m *pb.ClientMessage) {
@@ -449,15 +507,7 @@ func (r *room) handle(p *player, connection int, m *pb.ClientMessage) {
 		p.box.repeat(&pb.Answer{Id: id, Reason: TooOld})
 		return
 	}
-	p.highest = max(p.highest, id)
-	p.box.used(id)
-	if p.highest > idWindow {
-		for old := range p.answered {
-			if old <= p.highest-idWindow {
-				delete(p.answered, old)
-			}
-		}
-	}
+	p.use(id)
 	r.activeAt = time.Now()
 
 	if act := m.GetAct(); act != nil {
@@ -480,7 +530,20 @@ func (r *room) handle(p *player, connection int, m *pb.ClientMessage) {
 		r.calls = append(r.calls, said{from: p, id: id, call: call})
 		return
 	}
-	r.settle(p, id, r.request(p, m))
+	reason := r.request(p, m)
+	p.answered[id] = reason
+	if r.changed {
+		after := r.after
+		r.changed, r.after = false, nil
+		if !r.keep() {
+			return
+		}
+		for _, f := range after {
+			f()
+		}
+		r.tellRoom()
+	}
+	r.settle(p, id, reason)
 }
 
 func (r *room) settle(p *player, id uint64, reason string) {
@@ -496,7 +559,8 @@ func (r *room) request(p *player, m *pb.ClientMessage) string {
 	switch b := m.Body.(type) {
 	case *pb.ClientMessage_Leave:
 		r.remove(p)
-		p.box.leave(YouLeft)
+		r.changed = true
+		r.after = append(r.after, func() { p.box.leave(YouLeft) })
 		return ""
 	case *pb.ClientMessage_PickSeat:
 		if !lobby {
@@ -513,7 +577,7 @@ func (r *room) request(p *player, m *pb.ClientMessage) string {
 			return UnknownLevel
 		}
 		r.beginner, r.level = b.Settings.GetBeginner(), b.Settings.GetBotLevel()
-		r.tellRoom()
+		r.changed = true
 		return ""
 	case *pb.ClientMessage_Rematch:
 		return r.rematch(p)
@@ -540,8 +604,7 @@ func (r *room) pickSeat(p *player, want pb.Role) string {
 	if ok && slices.ContainsFunc(r.players, func(q *player) bool { return q != p && q.role == role }) {
 		return SeatTaken
 	}
-	p.role = role
-	r.tellRoom()
+	p.role, r.changed = role, true
 	return ""
 }
 
@@ -556,26 +619,25 @@ func (r *room) start() {
 	cfg := r.hub.cfg
 	cfg.Beginner = r.beginner
 	// The seed decides which cards are dealt, so it is never sent to anyone.
-	seed := r.hub.seed()
+	r.seed = r.hub.seed()
 	level := r.hub.level(r.level)
 	r.id = rand.Text()
 	r.tally = newTally()
-	r.match = rules.New(seed, cfg)
-	r.table = bots.NewTable(newSeedFrom(seed), r.hub.guide, level, level)
-	if !r.save(Entry{Seed: seed, Beginner: r.beginner}) {
-		return
-	}
+	r.match = rules.New(r.seed, cfg)
+	r.table = bots.NewTable(newSeedFrom(r.seed), r.hub.guide, level, level)
 	// Half a tick early, so the clock always rings in the middle of a tick. On
 	// the edge, a clock that is a little late or early gives none and then two.
 	r.phase, r.startedAt = pb.Phase_PHASE_PLAYING, time.Now().Add(-r.hub.tick/2)
 	r.clock.Reset(r.hub.tick)
-	for _, p := range r.players {
-		if !p.away {
-			r.table.Leave(p.role)
-			p.box.setView(toView(r.match.View(p.role)))
+	r.changed = true
+	r.after = append(r.after, func() {
+		for _, p := range r.players {
+			if !p.away {
+				r.table.Leave(p.role)
+				p.box.setView(toView(r.match.View(p.role)))
+			}
 		}
-	}
-	r.tellRoom()
+	})
 	slog.Info("match started", "people", len(r.players))
 }
 

@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -56,6 +57,7 @@ type Hub struct {
 	limits   Limits
 	results  Results
 	rulebook *pb.Rulebook
+	cards    string // identifies the rules that saved matches need
 	tick     time.Duration
 	seed     func() uint64
 
@@ -96,7 +98,7 @@ func NewHub(ctx context.Context, cfg rules.Config, levels []bots.Level, log Log,
 	for _, l := range levels {
 		ids = append(ids, l.ID)
 	}
-	h.rulebook = rulebook(g, ids)
+	h.rulebook, h.cards = rulebook(g, ids), cfg.Fingerprint()
 	return h
 }
 
@@ -129,18 +131,49 @@ func (h *Hub) open(visitor string) (*room, string) {
 		code = newCode()
 	}
 	r := newRoom(h, code)
-	h.rooms[code] = r
+	h.run(r, visitor)
+	return r, ""
+}
+
+// Restore brings back the rooms that another server left in the log. It must
+// come before the first visitor, or a returning player would find no room. A
+// room that cannot be read stays closed and does not hold up the others.
+func (h *Hub) Restore() error {
+	codes, err := h.log.Rooms()
+	if err != nil {
+		return err
+	}
+	for _, code := range codes {
+		records, at, err := h.log.Read(code)
+		if err != nil {
+			return err
+		}
+		r, err := h.revive(code, records, at)
+		if err != nil {
+			slog.Error("cannot bring a room back", "err", err)
+			continue
+		}
+		slog.Info("room is back", "phase", r.phase, "ticks", r.tick, "records", len(records))
+		h.mu.Lock()
+		h.run(r, "")
+		h.mu.Unlock()
+	}
+	return nil
+}
+
+// run starts a room and counts it. The caller holds the lock.
+func (h *Hub) run(r *room, visitor string) {
+	h.rooms[r.code] = r
 	h.opened[visitor]++
 	h.busy.Go(func() {
 		r.run()
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		delete(h.rooms, code)
+		delete(h.rooms, r.code)
 		if h.opened[visitor]--; h.opened[visitor] == 0 {
 			delete(h.opened, visitor)
 		}
 	})
-	return r, ""
 }
 
 func (h *Hub) find(code string) *room {
@@ -232,7 +265,10 @@ func (r *room) isGone() bool {
 	}
 }
 
-var errTooSlow = errors.New("did not join in time")
+var (
+	errTooSlow  = errors.New("did not join in time")
+	errStopping = errors.New("the server is stopping")
+)
 
 // enter reads until the visitor has a place in a room.
 func (h *Hub) enter(ctx context.Context, cut context.CancelFunc, c *websocket.Conn, visitor string) (place, error) {
@@ -252,6 +288,9 @@ func (h *Hub) enter(ctx context.Context, cut context.CancelFunc, c *websocket.Co
 		at, reason := h.tryEnter(cut, m, visitor)
 		if reason == "" {
 			return at, nil
+		}
+		if h.ctx.Err() != nil {
+			return place{}, errStopping // the next server may know the room
 		}
 		no := &pb.ServerMessage{Body: &pb.ServerMessage_Answer{Answer: &pb.Answer{Id: m.Id, Reason: reason}}}
 		if err := wire.Write(ctx, c, h.limits.Write, no); err != nil {

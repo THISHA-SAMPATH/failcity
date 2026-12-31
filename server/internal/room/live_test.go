@@ -77,6 +77,16 @@ func TestSixPeopleFinishAMatchOnABadNetwork(t *testing.T) {
 	}
 }
 
+type request struct {
+	role rules.Role
+	id   uint64
+}
+
+// refusedAtOnce are the answers that need no tick, so they leave no record.
+var refusedAtOnce = map[string]bool{
+	string(rules.MatchOver): true, string(rules.UnknownItem): true, string(rules.UnknownTarget): true, room.TooOld: true,
+}
+
 func finishMatch(w *world, l link) {
 	t := w.t
 	people := w.sixPeople(l)
@@ -91,24 +101,28 @@ func finishMatch(w *world, l link) {
 		}
 		time.Sleep(time.Second)
 	}
+	if w.calm != nil {
+		w.calm()
+	}
 	time.Sleep(20 * time.Second) // for the last repeats
 
 	entries := w.log.Entries()
 	commands := map[rules.Role]int{}
+	done := map[request]int{}
 	replay := rules.New(entries[0].Seed, w.cfg)
 	tick := 0
 	for i, e := range entries {
-		if e.Number != i+1 {
-			t.Fatalf("entry %d has number %d", i+1, e.Number)
-		}
 		if i == 0 {
 			continue
 		}
 		for tick++; tick < e.Tick; tick++ {
 			replay.Step(tick, nil)
 		}
-		for _, c := range e.Commands {
+		for k, c := range e.Commands {
 			commands[c.Role]++
+			if id := e.IDs[k]; id > 0 {
+				done[request{c.Role, id}]++
+			}
 		}
 		if got := replay.Step(tick, e.Commands); !reflect.DeepEqual(got, e.Events) {
 			t.Fatalf("tick %d plays back differently", tick)
@@ -139,6 +153,13 @@ func finishMatch(w *world, l link) {
 				}
 			}
 			asked += acts
+			for id := range p.acts {
+				reason, answered := p.answers[id]
+				times := done[request{rules.Role(role), id}] //nolint:gosec // 1 to 6.
+				if known := !refusedAtOnce[reason]; answered && known && times != 1 || times > 1 {
+					t.Errorf("%s: request %d (%q) is in the log %d times", p.name, id, reason, times)
+				}
+			}
 			// Without disconnects no bot ever plays, so every command in the
 			// log is one that a person sent. Repeats must not add any.
 			if l.cutIn == 0 && role >= pb.Role_ROLE_FIXER {
@@ -546,12 +567,12 @@ type failing struct {
 	at int
 }
 
-func (f *failing) Append(e room.Entry) error {
-	if len(e.Commands)+len(e.Calls) > 0 {
+func (f *failing) Append(code string, at room.Place, data []byte, whole bool) (room.Place, error) {
+	if e := room.Decode(data); len(e.Commands)+e.Calls > 0 {
 		f.at = e.Tick
-		return errors.New("the disk is full")
+		return room.Place{}, errors.New("the disk is full")
 	}
-	return f.MemoryLog.Append(e)
+	return f.MemoryLog.Append(code, at, data, whole)
 }
 
 func TestNothingIsShownThatWasNotSaved(t *testing.T) {

@@ -1,6 +1,7 @@
 package room
 
 import (
+	"reflect"
 	"testing"
 
 	"failcity/server/internal/rules"
@@ -25,5 +26,19 @@ func TestTally(t *testing.T) {
 	}
 	if c.tools != 2 || c.wrong != 1 {
 		t.Errorf("%d of %d tools were wrong, want 1 of 2", c.wrong, c.tools)
+	}
+}
+
+func TestTallyIsKept(t *testing.T) {
+	t.Parallel()
+	want := newTally()
+	want.add([]rules.Event{
+		{Tick: 5, Kind: rules.AttackPlayed, Item: "fog", District: "metro"},
+		{Tick: 7, Kind: rules.AttackPlayed, Item: "slow-road", District: "metro", Need: "power"},
+		{Tick: 9, Kind: rules.ToolUsed, Result: rules.WrongTool},
+		{Tick: 12, Kind: rules.FaultFixed, Item: "fog", District: "metro"},
+	})
+	if got := tallyFromLog(want.toLog()); !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v became %+v", want, got)
 	}
 }

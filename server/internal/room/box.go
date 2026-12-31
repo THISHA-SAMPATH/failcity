@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"google.golang.org/protobuf/proto"
@@ -90,6 +91,25 @@ func (b *box) current(connection int) bool {
 	defer b.mu.Unlock()
 	return b.connection == connection
 }
+
+// heard returns the latest calls.
+func (b *box) heard() []*pb.HeardCall {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Clone(b.oldCalls)
+}
+
+// hangUp ends the connection without a goodbye, so the browser comes back.
+func (b *box) hangUp() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.cut != nil {
+		b.cut()
+	}
+}
+
+// knows sets the token, which a room from the log no longer has.
+func (b *box) knows(token string) { b.change(func() { b.welcome.Token = token }) }
 
 func (b *box) greetAgain()         { b.change(func() { b.greet = true }) }
 func (b *box) setRoom(r *pb.Room)  { b.change(func() { b.room = r }) }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -49,6 +50,8 @@ func load(t testing.TB) (rules.Config, []bots.Level) {
 // pipes is a listener for connections in memory. They hold nothing back, so a
 // reader that stops blocks its writer at once.
 type pipes struct {
+	mu    sync.Mutex
+	open  []net.Conn // the far ends
 	conns chan net.Conn
 	done  chan struct{}
 	once  sync.Once
@@ -79,11 +82,24 @@ func (p *pipes) Accept() (net.Conn, error) {
 func (p *pipes) Close() error   { p.once.Do(func() { close(p.done) }); return nil }
 func (p *pipes) Addr() net.Addr { return address("server") }
 
+// cut ends every connection at once, like a server that is gone.
+func (p *pipes) cut() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, c := range p.open {
+		_ = c.Close()
+	}
+	p.open = nil
+}
+
 func (p *pipes) client(from string) *http.Client {
 	return &http.Client{Transport: &http.Transport{
 		DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			near, far := net.Pipe()
+			p.mu.Lock()
+			p.open = append(p.open, far)
+			p.mu.Unlock()
 			select {
 			case p.conns <- addressed{far, from}:
 				return near, nil
@@ -124,6 +140,15 @@ type world struct {
 	front  *pipes
 	cfg    rules.Config
 	limits room.Limits
+	levels []bots.Level
+	back   *pipes
+	now    atomic.Pointer[room.Hub] // the match server that answers, or nil while it is down
+	stop   context.CancelFunc
+	// Only for a log that lasts.
+	mortal *mortal
+	end    chan struct{}
+	bury   []func() // ends the servers that died
+	calm   func()   // ends the crashes once the match is over
 }
 
 // inWorld runs f on simulated time, so a ten-minute match takes seconds.
@@ -141,16 +166,24 @@ func inWorld(t *testing.T, log room.Log, f func(w *world)) {
 		hub := room.NewHub(ctx, cfg, levels, log, saved, limits)
 		hub.SetSeed(7)
 		back, front := newPipes(), newPipes()
-		inner := &http.Server{Handler: hub, ReadHeaderTimeout: time.Second}
+		w := &world{t: t, hub: hub, log: memory, saved: saved, front: front, cfg: cfg, limits: limits, levels: levels, back: back, stop: stop}
+		w.now.Store(hub)
+		inner := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			if h := w.now.Load(); h != nil {
+				h.ServeHTTP(rw, r)
+				return
+			}
+			rw.WriteHeader(http.StatusBadGateway)
+		})}
 		outer := &http.Server{
 			Handler:           gateway.New("ws://match/play", back.client("gateway:1"), nil, gateway.DefaultLimits()),
 			ReadHeaderTimeout: time.Second,
 		}
 		go func() { _ = inner.Serve(back) }()
 		go func() { _ = outer.Serve(front) }()
-		f(&world{t: t, hub: hub, log: memory, saved: saved, front: front, cfg: cfg, limits: limits})
-		stop()
-		hub.Wait()
+		f(w)
+		w.stop()
+		w.hub.Wait()
 		_ = outer.Close()
 		_ = inner.Close()
 	})
@@ -316,7 +349,7 @@ func (p *person) connected() {
 	}
 	defer func() { _ = conn.CloseNow() }()
 	conn.SetReadLimit(1 << 20)
-	p.get(func() { p.conn = conn })
+	p.get(func() { p.conn, p.number = conn, 0 }) // a new server counts from the start again
 
 	var all sync.WaitGroup
 	defer all.Wait()

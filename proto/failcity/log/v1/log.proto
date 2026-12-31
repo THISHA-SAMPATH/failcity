@@ -1,0 +1,122 @@
+syntax = "proto3";
+
+package failcity.log.v1;
+
+import "failcity/v1/game.proto";
+
+option go_package = "failcity/server/internal/logv1;logv1";
+
+// What the match servers write about a room, so that another one can go on.
+// It holds secrets and never leaves the servers.
+
+// Record is one line of a room's log. A room is its newest snapshot and the
+// steps after it.
+message Record {
+  oneof body {
+    Snapshot snapshot = 1;
+    Step step = 2;
+  }
+}
+
+// Step is a tick on which something happened. One without anything in it only
+// tells how far the match has come.
+message Step {
+  uint32 tick = 1;
+  // People's commands come first, in the order in which they were played.
+  repeated Command commands = 2;
+  repeated Call calls = 3;
+  repeated Event events = 4;
+}
+
+message Command {
+  failcity.v1.Role role = 1;
+  uint32 kind = 2;
+  string item = 3;
+  string district = 4;
+  string need = 5;
+  // The player's request, or zero for a bot. It keeps a repeated request from
+  // counting twice on another server.
+  uint64 id = 6;
+}
+
+message Call {
+  failcity.v1.Role from = 1;
+  string kind = 2;
+  string district = 3;
+  string tool = 4;
+  uint64 id = 5;
+}
+
+message Event {
+  uint32 tick = 1;
+  string kind = 2;
+  failcity.v1.Role role = 3;
+  string item = 4;
+  string district = 5;
+  string need = 6;
+  uint32 state = 7;
+  string reason = 8;
+  string result = 9;
+  string outcome = 10;
+}
+
+message Snapshot {
+  failcity.v1.Phase phase = 1;
+  bool beginner = 2;
+  string bot_level = 3;
+  repeated Player players = 4;
+  // Empty in the lobby.
+  Match match = 5;
+}
+
+message Player {
+  string nickname = 1;
+  // The token itself is only in the player's browser.
+  bytes token_hash = 2;
+  failcity.v1.Role role = 3;
+  uint64 highest_id = 4;
+  repeated failcity.v1.Answer answers = 5;
+  repeated failcity.v1.HeardCall calls = 6;
+  About about = 7;
+}
+
+// About is the match that a player may still judge.
+message About {
+  string match = 1;
+  failcity.v1.Role role = 2;
+  bool won = 3;
+}
+
+message Match {
+  string id = 1;
+  uint64 seed = 2;
+  // Identifies the cards. With others the state would mean something else.
+  string cards = 3;
+  uint32 tick = 4;
+  // Written and read by the rules only.
+  bytes state = 5;
+  repeated Mail mail = 6;
+  Tally tally = 7;
+}
+
+// Mail is a call that has not arrived yet.
+message Mail {
+  failcity.v1.Role to = 1;
+  uint32 at = 2;
+  Call call = 3;
+}
+
+message Tally {
+  repeated OpenFault open = 1;
+  uint32 repairs = 2;
+  uint32 repair_ticks = 3;
+  uint32 tools = 4;
+  uint32 wrong = 5;
+}
+
+message OpenFault {
+  string attack = 1;
+  string district = 2;
+  string need = 3;
+  uint32 since = 4;
+}
